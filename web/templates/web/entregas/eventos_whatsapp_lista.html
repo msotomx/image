@@ -1,0 +1,265 @@
+{% extends "web/base.html" %}
+
+{% block title %}Eventos WhatsApp | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+
+        <h3>Eventos WhatsApp</h3>
+
+        <div class="d-flex gap-2">
+
+            <a href="{% url 'web:entregas_whatsapp_lista' %}"
+               class="btn btn-outline-primary">
+                Entregas WhatsApp
+            </a>
+
+            <a href="{% url 'web:inicio' %}"
+               class="btn btn-outline-secondary">
+                Inicio
+            </a>
+
+        </div>
+    </div>
+
+    <div class="alert alert-info">
+        Esta consulta muestra los eventos recibidos mediante el webhook.
+        El estado de procesamiento interno es independiente del estado
+        de entrega informado por WhatsApp.
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+
+            <form method="get">
+
+                <div class="row g-3">
+
+                    <div class="col-md-3">
+                        <label class="form-label">Tipo de evento</label>
+
+                        <select name="tipo" class="form-select">
+
+                            <option value="">Todos</option>
+
+                            {% for valor, etiqueta in tipos_evento %}
+                                <option value="{{ valor }}"
+                                    {% if filtros.tipo == valor %}selected{% endif %}>
+                                    {{ etiqueta }}
+                                </option>
+                            {% endfor %}
+
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Procesamiento interno</label>
+
+                        <select name="estado_procesamiento"
+                                class="form-select">
+
+                            <option value="">Todos</option>
+
+                            {% for valor, etiqueta in estados_evento %}
+                                <option value="{{ valor }}"
+                                    {% if filtros.estado_procesamiento == valor %}selected{% endif %}>
+                                    {{ etiqueta }}
+                                </option>
+                            {% endfor %}
+
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Teléfono</label>
+
+                        <input type="text"
+                               name="telefono"
+                               maxlength="30"
+                               class="form-control"
+                               value="{{ filtros.telefono }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Estado Meta</label>
+
+                        <select name="estado_mensaje"
+                                class="form-select">
+
+                            <option value="">Todos</option>
+
+                            <option value="sent"
+                                {% if filtros.estado_mensaje == "sent" %}selected{% endif %}>
+                                Enviado (sent)
+                            </option>
+
+                            <option value="delivered"
+                                {% if filtros.estado_mensaje == "delivered" %}selected{% endif %}>
+                                Entregado (delivered)
+                            </option>
+
+                            <option value="read"
+                                {% if filtros.estado_mensaje == "read" %}selected{% endif %}>
+                                Leído (read)
+                            </option>
+
+                            <option value="failed"
+                                {% if filtros.estado_mensaje == "failed" %}selected{% endif %}>
+                                Fallido (failed)
+                            </option>
+
+                        </select>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label">Identificador de mensaje</label>
+
+                        <input type="text"
+                               name="mensaje_id"
+                               maxlength="255"
+                               class="form-control"
+                               value="{{ filtros.mensaje_id }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Fecha desde</label>
+
+                        <input type="date"
+                               name="fecha_desde"
+                               class="form-control"
+                               value="{{ filtros.fecha_desde|date:'Y-m-d' }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Fecha hasta</label>
+
+                        <input type="date"
+                               name="fecha_hasta"
+                               class="form-control"
+                               value="{{ filtros.fecha_hasta|date:'Y-m-d' }}">
+                    </div>
+
+                    <div class="col-12 d-flex gap-2">
+
+                        <button type="submit" class="btn btn-primary">
+                            Consultar
+                        </button>
+
+                        <a href="{% url 'web:eventos_whatsapp_lista' %}"
+                           class="btn btn-outline-secondary">
+                            Limpiar
+                        </a>
+
+                    </div>
+
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <p class="text-muted">
+        Total de eventos: <strong>{{ total_registros }}</strong>
+    </p>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+
+            <thead class="table-light">
+                <tr>
+                    <th>ID</th>
+                    <th>Fecha de recepción</th>
+                    <th>Tipo</th>
+                    <th>Teléfono</th>
+                    <th>Estado Meta</th>
+                    <th>Procesamiento</th>
+                    <th>Intentos de procesamiento</th>
+                    <th>Entrega asociada</th>
+                    <th></th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for evento in eventos %}
+                    <tr>
+
+                        <td>{{ evento.pk }}</td>
+
+                        <td>
+                            {{ evento.fecha_recepcion|date:"d/m/Y H:i:s" }}
+                        </td>
+
+                        <td>{{ evento.get_tipo_display }}</td>
+
+                        <td>{{ evento.telefono|default:"—" }}</td>
+
+                        <td>{{ evento.estado_mensaje|default:"—" }}</td>
+
+                        <td>
+
+                            {% if evento.estado_procesamiento == "PROCESADO" %}
+                                <span class="badge bg-success">
+                                    Procesado
+                                </span>
+
+                            {% elif evento.estado_procesamiento == "ERROR" %}
+                                <span class="badge bg-danger">
+                                    Error
+                                </span>
+
+                            {% elif evento.estado_procesamiento == "PROCESANDO" %}
+                                <span class="badge bg-primary">
+                                    Procesando
+                                </span>
+
+                            {% else %}
+                                <span class="badge bg-secondary">
+                                    {{ evento.get_estado_procesamiento_display }}
+                                </span>
+                            {% endif %}
+
+                        </td>
+
+                        <td>{{ evento.intentos_procesamiento }}</td>
+
+                        <td>
+                            {% if evento.tipo == "ESTADO" and evento.intento_entrega_id %}
+
+                                <a href="{% url 'web:entrega_whatsapp_detalle' evento.intento_entrega_id %}">
+                                    #{{ evento.intento_entrega_id }}
+                                </a>
+
+                            {% else %}
+                                <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            <a href="{% url 'web:evento_whatsapp_detalle' evento.pk %}"
+                               class="btn btn-sm btn-outline-primary">
+                                Ver detalle
+                            </a>
+                        </td>
+
+                    </tr>
+
+                {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">
+                            No se encontraron eventos WhatsApp.
+                        </td>
+                    </tr>
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+    </div>
+
+    {% include "web/entregas/paginacion.html" %}
+
+</div>
+{% endblock %}

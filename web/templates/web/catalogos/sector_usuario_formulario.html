@@ -1,0 +1,44 @@
+{% extends "web/catalogos/cuenta_acceso_formulario.html" %}
+
+
+{% block informacion_entidad %}
+
+    <div class="text-muted small">
+        Sector
+    </div>
+
+    <h5 class="mb-1">
+        {{ sector.nombre }}
+    </h5>
+
+    <div class="text-muted">
+
+        {{ sector.codigo_sector }} |
+        {{ sector.ciudad }}
+
+    </div>
+
+{% endblock %}
+
+
+{% block informacion_cuenta %}
+
+    La cuenta se creará sin privilegios administrativos
+    y quedará asociada exclusivamente a este Sector.
+
+    El usuario podrá administrar las Unidades de Venta
+    que pertenecen a su Sector y crear sus cuentas de acceso.
+
+{% endblock %}
+
+
+{% block boton_cancelar %}
+
+    <a href="{% url 'web:sector_detalle' sector.pk %}"
+       class="btn btn-outline-secondary">
+
+        Cancelar
+
+    </a>
+
+{% endblock %}

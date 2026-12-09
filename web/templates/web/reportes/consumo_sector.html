@@ -1,0 +1,421 @@
+{% extends "web/reportes/base_reporte.html" %}
+
+{% block resultado_reporte %}
+
+{% include "web/reportes/conciliacion_creditos.html" %}
+
+{% include "web/reportes/balance_periodo_sector.html" %}
+
+<hr class="my-4">
+
+<h5 class="mb-3">
+    Detalle diario de créditos consumidos
+</h5>
+
+<!-- ============================================ -->
+<!-- INDICADORES GENERALES                         -->
+<!-- ============================================ -->
+
+<div class="row g-3 mb-4">
+
+    <div class="col-12 col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">
+                    Créditos consumidos
+                </div>
+                <div class="fs-2 fw-bold text-success">
+                    {{ resultado.total_creditos }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">
+                    Sectores con consumo
+                </div>
+                <div class="fs-2 fw-bold">
+                    {{ resultado.total_sectores }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-4">
+        <div class="card h-100 shadow-sm">
+            <div class="card-body">
+                <div class="text-muted">
+                    Unidades de Venta con consumo
+                </div>
+                <div class="fs-2 fw-bold">
+                    {{ resultado.total_unidades }}
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+
+<!-- ============================================ -->
+<!-- ADVERTENCIA DE INTEGRIDAD                     -->
+<!-- ============================================ -->
+
+{% if resultado.consumidos_sin_fecha %}
+
+<div class="alert alert-warning">
+
+    <strong>Advertencia de integridad:</strong>
+
+    Se encontraron
+    {{ resultado.consumidos_sin_fecha }}
+    créditos consumidos sin fecha de cierre
+    dentro del ámbito geográfico consultado.
+
+    Estos créditos no se incluyen en los
+    totales del periodo porque no es posible
+    determinar su fecha de consumo.
+
+</div>
+
+{% endif %}
+
+{% if resultado.creditos_sin_atribucion_operativa %}
+
+<div class="alert alert-warning">
+
+    <strong>
+        Consumos sin atribución operativa válida.
+    </strong>
+
+    <div class="small mt-2">
+
+        Créditos afectados:
+        {{ resultado.creditos_sin_atribucion_operativa }}
+
+    </div>
+
+    <div class="small mt-2">
+
+        Estos créditos se incluyen en los totales
+        financieros del Sector propietario del Pago,
+        pero no se atribuyen a una Unidad de Venta
+        específica debido a inconsistencias
+        en su asociación.
+
+    </div>
+
+</div>
+
+{% endif %}
+
+{% if resultado.sectores %}
+
+<!-- ============================================ -->
+<!-- RESUMEN GENERAL POR SECTOR                    -->
+<!-- ============================================ -->
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-header fw-semibold">
+        Resumen por Sector
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-hover
+                      align-middle mb-0">
+
+            <thead class="table-light">
+                <tr>
+                    <th>Ciudad</th>
+                    <th>Sector</th>
+                    <th class="text-end">
+                        Unidades
+                    </th>
+                    <th class="text-end">
+                        Créditos consumidos
+                    </th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for sector in resultado.sectores %}
+
+                <tr>
+                    <td>
+                        {{ sector.ciudad_nombre }}
+                    </td>
+
+                    <td>
+                        {{ sector.sector_nombre }}
+                    </td>
+
+                    <td class="text-end">
+                        {{ sector.total_unidades }}
+                    </td>
+
+                    <td class="text-end fw-semibold">
+                        {{ sector.total_creditos }}
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+            <tfoot class="table-light fw-bold">
+                <tr>
+                    <td colspan="2">
+                        Total general
+                    </td>
+
+                    <td class="text-end">
+                        {{ resultado.total_unidades }}
+                    </td>
+
+                    <td class="text-end">
+                        {{ resultado.total_creditos }}
+                    </td>
+                </tr>
+            </tfoot>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+<!-- ============================================ -->
+<!-- DETALLE POR SECTOR                            -->
+<!-- ============================================ -->
+
+{% for sector in resultado.sectores %}
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-header bg-light">
+
+        <div class="d-flex flex-wrap
+                    justify-content-between
+                    align-items-center gap-2">
+
+            <div>
+                <h5 class="mb-1">
+                    {{ sector.sector_nombre }}
+                </h5>
+
+                <div class="text-muted small">
+                    {{ sector.ciudad_nombre }}
+                </div>
+            </div>
+
+            <div class="text-md-end">
+
+                <div class="fw-bold text-success fs-5">
+                    {{ sector.total_creditos }}
+                    créditos
+                </div>
+
+                <div class="text-muted small">
+                    {{ sector.total_dias }}
+                    días con consumo
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <div class="card-body">
+
+        <!-- CONSUMO DIARIO -->
+
+        <h6 class="fw-bold mb-3">
+            Consumo diario por Unidad de Venta
+        </h6>
+
+        <div class="table-responsive mb-4">
+
+            <table class="table table-sm
+                          table-bordered
+                          align-middle">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Unidad de Venta</th>
+
+                        <th class="text-end">
+                            Créditos consumidos
+                        </th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for dia in sector.dias %}
+
+                        {% for unidad in dia.unidades %}
+
+                        <tr {% if not unidad.atribucion_valida %}class="table-warning"{% endif %}>
+
+                            <td>
+                                {{ dia.fecha|date:"d/m/Y" }}
+                            </td>
+
+                            <td>
+                                {{ unidad.unidad_venta_nombre }}
+                            </td>
+
+                            <td class="text-end">
+                                {{ unidad.creditos_consumidos }}
+                            </td>
+
+                        </tr>
+
+                        {% endfor %}
+
+                        <tr class="table-light fw-semibold">
+
+                            <td colspan="2">
+                                Subtotal del día
+                                {{ dia.fecha|date:"d/m/Y" }}
+                            </td>
+
+                            <td class="text-end">
+                                {{ dia.total_creditos }}
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+                <tfoot class="table-light fw-bold">
+
+                    <tr>
+                        <td colspan="2">
+                            Total del Sector
+                        </td>
+
+                        <td class="text-end">
+                            {{ sector.total_creditos }}
+                        </td>
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+
+        <!-- ACUMULADO POR UNIDAD DE VENTA -->
+
+        <h6 class="fw-bold mb-3">
+            Acumulado por Unidad de Venta
+        </h6>
+
+        <div class="table-responsive">
+
+            <table class="table table-sm
+                          table-hover
+                          align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Unidad de Venta</th>
+
+                        <th class="text-end">
+                            Créditos consumidos
+                        </th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for unidad in sector.unidades %}
+
+                    <tr {% if not unidad.atribucion_valida %}class="table-warning"{% endif %}>
+
+                        <td>
+                            {{ unidad.unidad_venta_nombre }}
+                        </td>
+
+                        <td class="text-end fw-semibold">
+                            {{ unidad.creditos_consumidos }}
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+                <tfoot class="table-light fw-bold">
+
+                    <tr>
+                        <td>Total del Sector</td>
+
+                        <td class="text-end">
+                            {{ sector.total_creditos }}
+                        </td>
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endfor %}
+
+
+{% else %}
+
+<div class="alert alert-info">
+
+    No se encontraron créditos consumidos
+    en el periodo seleccionado.
+
+</div>
+
+{% endif %}
+
+
+<!-- ============================================ -->
+<!-- NOTA INFORMATIVA                             -->
+<!-- ============================================ -->
+
+<div class="small text-muted mt-3 mb-4">
+
+    El reporte incluye todos los créditos
+    consumidos, independientemente del origen
+    del pago.
+
+    La fecha de consumo corresponde a la
+    fecha de cierre de la operación.
+
+    No se incluyen créditos reservados
+    ni liberados.
+
+</div>
+
+{% endblock %}

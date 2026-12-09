@@ -1,0 +1,304 @@
+{% extends "web/reportes/base_reporte.html" %}
+
+{% block resultado_reporte %}
+
+<!-- INDICADORES GENERALES -->
+
+<div class="row g-3 mb-4">
+
+    <div class="col-12 col-md-6 col-lg-3">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted">
+                    Importe recibido (MXN)
+                </div>
+
+                <h3 class="text-success mb-0">
+
+                    ${{ resultado.totales.importe_recibido|floatformat:"2g" }}
+
+                </h3>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-3">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted">
+                    Créditos adquiridos
+                </div>
+
+                <h3 class="mb-0">
+
+                    {{ resultado.totales.creditos_adquiridos }}
+
+                </h3>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-3">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted">
+                    Pagos recibidos
+                </div>
+
+                <h3 class="mb-0">
+
+                    {{ resultado.totales.total_pagos }}
+
+                </h3>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-3">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted">
+                    Sectores con pagos
+                </div>
+
+                <h3 class="mb-0">
+
+                    {{ resultado.total_sectores }}
+
+                </h3>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<!-- RESUMEN POR SECTOR -->
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-header">
+
+        <strong>Resumen por Sector</strong>
+
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-hover
+                      align-middle mb-0">
+
+            <thead class="table-light">
+
+                <tr>
+                    <th>Ciudad</th>
+                    <th>Sector</th>
+                    <th class="text-end">Pagos</th>
+                    <th class="text-end">Créditos</th>
+                    <th class="text-end">Importe</th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for grupo in resultado.sectores %}
+
+                    <tr>
+
+                        <td>{{ grupo.ciudad_nombre }}</td>
+
+                        <td>{{ grupo.sector_nombre }}</td>
+
+                        <td class="text-end">
+                            {{ grupo.totales.total_pagos }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ grupo.totales.creditos_adquiridos }}
+                        </td>
+
+                        <td class="text-end">
+                            ${{ grupo.totales.importe_recibido|floatformat:"2g" }}
+                        </td>
+
+                    </tr>
+
+                {% empty %}
+
+                    <tr>
+
+                        <td colspan="5"
+                            class="text-center text-muted py-4">
+
+                            No se encontraron pagos reales
+                            en el periodo seleccionado.
+
+                        </td>
+
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+            <tfoot class="table-light fw-bold">
+
+                <tr>
+
+                    <td colspan="2">Total general</td>
+
+                    <td class="text-end">
+                        {{ resultado.totales.total_pagos }}
+                    </td>
+
+                    <td class="text-end">
+                        {{ resultado.totales.creditos_adquiridos }}
+                    </td>
+
+                    <td class="text-end">
+                        ${{ resultado.totales.importe_recibido|floatformat:"2g" }}
+                    </td>
+
+                </tr>
+
+            </tfoot>
+
+        </table>
+
+    </div>
+
+</div>
+
+<!-- DETALLE POR SECTOR -->
+
+{% for grupo in resultado.sectores %}
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-header">
+
+        <strong>{{ grupo.sector_nombre }}</strong>
+
+        <span class="text-muted">
+            — {{ grupo.ciudad_nombre }}
+        </span>
+
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-striped
+                      align-middle mb-0">
+
+            <thead class="table-light">
+
+                <tr>
+
+                    <th>Fecha</th>
+                    <th>Código de pago</th>
+                    <th>Forma de pago</th>
+                    <th>Referencia</th>
+                    <th class="text-end">Créditos</th>
+                    <th class="text-end">Importe</th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for pago in grupo.pagos %}
+
+                    <tr>
+
+                        <td>
+                            {{ pago.fecha_pago|date:"d/m/Y" }}
+                        </td>
+
+                        <td>
+                            {{ pago.codigo_pago }}
+                        </td>
+
+                        <td>
+                            {{ pago.get_forma_pago_display }}
+                        </td>
+
+                        <td>
+                            {{ pago.referencia_pago|default:"—" }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ pago.paquetes_pagados }}
+                        </td>
+
+                        <td class="text-end">
+                            ${{ pago.importe_pagado|floatformat:"2g" }}
+                        </td>
+
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+            <tfoot class="table-light fw-bold">
+
+                <tr>
+
+                    <td colspan="4">
+                        Subtotal del Sector
+                    </td>
+
+                    <td class="text-end">
+                        {{ grupo.totales.creditos_adquiridos }}
+                    </td>
+
+                    <td class="text-end">
+                        ${{ grupo.totales.importe_recibido|floatformat:"2g" }}
+                    </td>
+
+                </tr>
+
+            </tfoot>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endfor %}
+
+<p class="small text-muted">
+
+    El reporte incluye exclusivamente pagos reales
+    no cancelados. No incluye recargas de prueba
+    ni pagos históricos sin forma de pago registrada.
+
+</p>
+
+{% endblock %}

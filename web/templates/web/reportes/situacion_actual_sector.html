@@ -1,0 +1,440 @@
+{% if situacion_actual != None %}
+
+<!-- SITUACION ACTUAL DE CREDITOS -->
+
+<section class="mb-5">
+
+    <h4 class="mb-2">
+        Situación actual de créditos
+    </h4>
+
+    <p class="text-muted small mb-3">
+        Balance acumulado al momento de la consulta.
+        No depende del periodo histórico seleccionado.
+    </p>
+
+
+    <!-- INDICADORES GENERALES -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-6 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+
+                    <div class="small text-muted">
+                        Créditos pagados
+                    </div>
+
+                    <div class="fs-3 fw-bold">
+                        {{ situacion_actual.balance.creditos_pagados }}
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-lg">
+            <div class="card h-100">
+                <div class="card-body">
+
+                    <div class="small text-muted">
+                        Créditos consumidos
+                    </div>
+
+                    <div class="fs-3 fw-bold">
+                        {{ situacion_actual.balance.creditos_consumidos }}
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-lg">
+            <div class="card h-100 border-warning">
+                <div class="card-body">
+
+                    <div class="small text-muted">
+                        Créditos reservados
+                    </div>
+
+                    <div class="fs-3 fw-bold text-warning">
+                        {{ situacion_actual.balance.creditos_reservados }}
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-lg">
+            <div class="card h-100 border-primary">
+                <div class="card-body">
+
+                    <div class="small text-muted">
+                        Créditos comprometidos
+                    </div>
+
+                    <div class="fs-3 fw-bold text-primary">
+                        {{ situacion_actual.balance.creditos_comprometidos }}
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-lg">
+            <div class="card h-100 border-success">
+                <div class="card-body">
+
+                    <div class="small text-muted">
+                        Créditos disponibles
+                    </div>
+
+                    <div class="fs-3 fw-bold
+                        {% if situacion_actual.balance.creditos_disponibles < 0 %}
+                            text-danger
+                        {% else %}
+                            text-success
+                        {% endif %}">
+
+                        {{ situacion_actual.balance.creditos_disponibles }}
+
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+
+    <!-- ADVERTENCIA DE CONCILIACION -->
+
+    {% if not situacion_actual.conciliado %}
+
+    <div class="alert alert-warning">
+
+        Se encontraron diferencias de conciliación
+        en {{ situacion_actual.sectores_con_diferencias }}
+        sector(es).
+
+        Los balances operativos y la distribución
+        por Unidad de Venta no coinciden.
+
+    </div>
+
+    {% endif %}
+
+
+    <!-- RESUMEN POR SECTOR -->
+
+    <div class="card mb-4">
+
+        <div class="card-header fw-semibold">
+            Balance actual por Sector
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-striped
+                          align-middle mb-0">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Ciudad</th>
+                        <th>Sector</th>
+                        <th class="text-end">Pagados</th>
+                        <th class="text-end">Consumidos</th>
+                        <th class="text-end">Reservados</th>
+                        <th class="text-end">Comprometidos</th>
+                        <th class="text-end">Disponibles</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for grupo in situacion_actual.sectores %}
+
+                    <tr>
+
+                        <td>{{ grupo.ciudad_nombre }}</td>
+
+                        <td>{{ grupo.sector_nombre }}</td>
+
+                        <td class="text-end">
+                            {{ grupo.balance.creditos_pagados }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ grupo.balance.creditos_consumidos }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ grupo.balance.creditos_reservados }}
+                        </td>
+
+                        <td class="text-end fw-semibold">
+                            {{ grupo.balance.creditos_comprometidos }}
+                        </td>
+
+                        <td class="text-end fw-semibold
+                            {% if grupo.balance.creditos_disponibles < 0 %}
+                                text-danger
+                            {% else %}
+                                text-success
+                            {% endif %}">
+
+                            {{ grupo.balance.creditos_disponibles }}
+
+                        </td>
+
+                    </tr>
+
+                    {% empty %}
+
+                    <tr>
+                        <td colspan="7"
+                            class="text-center text-muted py-3">
+
+                            No se encontraron sectores.
+
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+                <tfoot class="table-light fw-bold">
+
+                    <tr>
+
+                        <td colspan="2">Total general</td>
+
+                        <td class="text-end">
+                            {{ situacion_actual.balance.creditos_pagados }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ situacion_actual.balance.creditos_consumidos }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ situacion_actual.balance.creditos_reservados }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ situacion_actual.balance.creditos_comprometidos }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ situacion_actual.balance.creditos_disponibles }}
+                        </td>
+
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+    </div>
+
+
+    <!-- DISTRIBUCION POR UNIDAD DE VENTA -->
+
+    <h5 class="mb-3">
+        Distribución por Unidad de Venta
+    </h5>
+
+    {% for grupo in situacion_actual.sectores %}
+
+    <div class="card mb-4">
+
+        <div class="card-header">
+
+            <div class="fw-semibold">
+                {{ grupo.sector_nombre }}
+            </div>
+
+            <div class="small text-muted">
+                {{ grupo.ciudad_nombre }}
+                |
+                {{ grupo.total_unidades }} unidades
+            </div>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-striped
+                          align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Unidad de Venta</th>
+
+                        <th class="text-end">
+                            Consumidos
+                        </th>
+
+                        <th class="text-end">
+                            Reservados
+                        </th>
+
+                        <th class="text-end">
+                            Comprometidos
+                        </th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for unidad in grupo.unidades %}
+
+                    <tr>
+
+                        <td>
+
+                            {{ unidad.unidad_venta_nombre }}
+
+                            {% if not unidad.activa %}
+
+                            <span class="badge bg-secondary">
+                                Inactiva
+                            </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td class="text-end">
+                            {{ unidad.creditos_consumidos }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ unidad.creditos_reservados }}
+                        </td>
+
+                        <td class="text-end fw-semibold">
+                            {{ unidad.creditos_comprometidos }}
+                        </td>
+
+                    </tr>
+
+                    {% empty %}
+
+                    <tr>
+
+                        <td colspan="4"
+                            class="text-center text-muted py-3">
+
+                            El Sector no tiene Unidades
+                            de Venta registradas.
+
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+                <tfoot class="table-light fw-bold">
+
+                    <tr>
+
+                        <td>Total distribuido</td>
+
+                        <td class="text-end">
+                            {{ grupo.distribucion.creditos_consumidos }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ grupo.distribucion.creditos_reservados }}
+                        </td>
+
+                        <td class="text-end">
+                            {{ grupo.distribucion.creditos_comprometidos }}
+                        </td>
+
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+
+        <!-- CONCILIACION DEL SECTOR -->
+
+        <div class="card-footer small">
+
+            {% if grupo.conciliacion.conciliado %}
+
+            <span class="text-success fw-semibold">
+                Conciliación correcta
+            </span>
+
+            {% else %}
+
+            <div class="text-danger">
+
+                <strong>
+                    Diferencias de conciliación
+                </strong>
+
+                <div>
+                    Consumidos:
+                    {{ grupo.conciliacion.diferencia_consumidos }}
+                </div>
+
+                <div>
+                    Reservados:
+                    {{ grupo.conciliacion.diferencia_reservados }}
+                </div>
+
+                <div class="text-muted">
+                    Diferencia = balance operativo
+                    menos créditos distribuidos.
+                </div>
+
+            </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    {% endfor %}
+
+
+    <!-- NOTAS -->
+
+    <div class="small text-muted">
+
+        <p class="mb-1">
+            Créditos comprometidos =
+            consumidos + reservados.
+        </p>
+
+        <p class="mb-1">
+            Créditos disponibles =
+            pagados - comprometidos.
+        </p>
+
+        <p class="mb-0">
+            El saldo disponible pertenece al Sector
+            y es compartido por sus Unidades de Venta.
+        </p>
+
+    </div>
+
+</section>
+
+{% endif %}

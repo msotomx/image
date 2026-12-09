@@ -1,0 +1,200 @@
+{% extends "web/base.html" %}
+
+{% block title %}Ciudades | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between
+                align-items-center flex-wrap gap-2 mb-4">
+
+        <h3 class="mb-0">Ciudades</h3>
+
+        {% if es_administrador %}
+
+            <a href="{% url 'web:ciudad_nueva' %}"
+            class="btn btn-primary">
+                + Nueva Ciudad
+            </a>
+
+        {% endif %}        
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <form method="get" class="row g-3">
+
+                <div class="col-md-4">
+
+                    <label for="estado" class="form-label">
+                        Estado
+                    </label>
+
+                    <select name="estado"
+                            id="estado"
+                            class="form-select">
+
+                        <option value="">
+                            Todos los Estados
+                        </option>
+
+                        {% for estado in estados %}
+
+                            <option value="{{ estado.pk }}"
+                                {% if estado_id == estado.pk %}
+                                    selected
+                                {% endif %}>
+
+                                {{ estado.nombre }}
+
+                            </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </div>
+
+                <div class="col-md-5">
+
+                    <label for="q" class="form-label">
+                        Buscar
+                    </label>
+
+                    <input type="search"
+                           name="q"
+                           id="q"
+                           value="{{ q }}"
+                           class="form-control"
+                           placeholder="Nombre o código de Ciudad">
+
+                </div>
+
+                <div class="col-md-3 d-flex align-items-end gap-2">
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Buscar
+                    </button>
+
+                    <a href="{% url 'web:ciudades_lista' %}"
+                       class="btn btn-outline-secondary">
+                        Limpiar
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Código</th>
+                        <th>Ciudad</th>
+                        <th>Estado</th>
+                        <th class="text-center">Sectores</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for ciudad in page_obj %}
+
+                        <tr>
+
+                            <td>
+                                <strong>
+                                    {{ ciudad.codigo_ciudad }}
+                                </strong>
+                            </td>
+
+                            <td>{{ ciudad.nombre }}</td>
+
+                            <td>{{ ciudad.estado.nombre }}</td>
+
+                            <td class="text-center">
+                                {{ ciudad.total_sectores }}
+                            </td>
+
+                            <td class="text-end text-nowrap">
+
+                                <a href="{% url 'web:ciudad_detalle' ciudad.pk %}"
+                                class="btn btn-sm btn-outline-primary">
+                                    Ver
+                                </a>
+
+                                {% if es_administrador %}
+
+                                    <a href="{% url 'web:ciudad_editar' ciudad.pk %}"
+                                    class="btn btn-sm btn-outline-secondary">
+                                        Editar
+                                    </a>
+
+                                    {% if not ciudad.total_sectores %}
+
+                                        <a href="{% url 'web:ciudad_eliminar' ciudad.pk %}"
+                                        class="btn btn-sm btn-outline-danger">
+                                            Eliminar
+                                        </a>
+
+                                    {% endif %}
+
+                                {% endif %}
+
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+
+                            <td colspan="5"
+                                class="text-center text-muted py-4">
+
+                                No se encontraron Ciudades.
+
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    {% include "web/catalogos/paginacion.html" %}
+
+    <div class="mt-4">
+
+        <a href="{% url 'web:inicio' %}"
+           class="btn btn-outline-secondary">
+            Regresar al inicio
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

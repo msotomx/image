@@ -1,0 +1,404 @@
+{% extends "web/base.html" %}
+
+{% block title %}Unidades de Venta{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <div>
+            <h2 class="mb-1">Unidades de Venta</h2>
+
+            {% if sector_actual %}
+                <div class="text-muted">
+                    {{ sector_actual.nombre }} |
+                    {{ sector_actual.ciudad }}
+                </div>
+            {% endif %}
+        </div>
+
+        {% if puede_administrar %}
+
+            <a href="{% url 'web:unidad_venta_nueva' %}"
+            class="btn btn-primary">
+                + Nueva Unidad de Venta
+            </a>
+
+        {% endif %}
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <form method="get" id="formFiltros">
+
+                <div class="row g-3">
+
+                    {% if consulta_global %}
+
+                    <div class="col-md-4">
+
+                        <label for="filtro_estado"
+                               class="form-label">
+                            Estado
+                        </label>
+
+                        <select name="estado"
+                                id="filtro_estado"
+                                class="form-select">
+
+                            <option value="">Todos</option>
+
+                            {% for estado in estados %}
+
+                            <option value="{{ estado.pk }}"
+                                {% if estado_id == estado.pk %}
+                                    selected
+                                {% endif %}>
+
+                                {{ estado.nombre }}
+
+                            </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+                    <div class="col-md-4">
+
+                        <label for="filtro_ciudad"
+                               class="form-label">
+                            Ciudad
+                        </label>
+
+                        <select name="ciudad"
+                                id="filtro_ciudad"
+                                class="form-select">
+
+                            <option value="">Todas</option>
+
+                            {% for ciudad in ciudades %}
+
+                            <option value="{{ ciudad.pk }}"
+                                {% if ciudad_id == ciudad.pk %}
+                                    selected
+                                {% endif %}>
+
+                                {{ ciudad.nombre }}
+
+                            </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+                    <div class="col-md-4">
+
+                        <label for="filtro_sector"
+                               class="form-label">
+                            Sector
+                        </label>
+
+                        <select name="sector"
+                                id="filtro_sector"
+                                class="form-select">
+
+                            <option value="">Todos</option>
+
+                            {% for sector in sectores %}
+
+                            <option value="{{ sector.pk }}"
+                                {% if sector_id == sector.pk %}
+                                    selected
+                                {% endif %}>
+
+                                {{ sector.codigo_sector }} -
+                                {{ sector.nombre }}
+
+                            </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+                    {% endif %}
+
+                    <div class="col-md-6">
+
+                        <label for="filtro_q"
+                               class="form-label">
+                            Buscar
+                        </label>
+
+                        <input type="search"
+                               name="q"
+                               id="filtro_q"
+                               value="{{ q }}"
+                               class="form-control"
+                               placeholder="Nombre o WhatsApp">
+
+                    </div>
+
+                    <div class="col-md-3">
+
+                        <label for="filtro_activo"
+                               class="form-label">
+                            Estatus
+                        </label>
+
+                        <select name="activo"
+                                id="filtro_activo"
+                                class="form-select">
+
+                            <option value="">Todos</option>
+
+                            <option value="1"
+                                {% if activo == "1" %}
+                                    selected
+                                {% endif %}>
+                                Activas
+                            </option>
+
+                            <option value="0"
+                                {% if activo == "0" %}
+                                    selected
+                                {% endif %}>
+                                Inactivas
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <div class="col-md-3 d-flex
+                                align-items-end gap-2">
+
+                        <button type="submit"
+                                class="btn btn-primary">
+                            Buscar
+                        </button>
+
+                        <a href="{% url 'web:unidades_venta_lista' %}"
+                           class="btn btn-outline-secondary">
+                            Limpiar
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="table-responsive">
+
+            <table class="table table-hover
+                          align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Unidad de Venta</th>
+
+                        {% if consulta_global %}
+                            <th>Ciudad</th>
+                            <th>Sector</th>
+                        {% endif %}
+
+                        <th>WhatsApp</th>
+                        <th>Usuario</th>
+                        <th class="text-center">Paquetes</th>
+                        <th>Estatus</th>
+                        <th class="text-end">Acciones</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for unidad in page_obj %}
+
+                    <tr>
+
+                        <td>
+                            <a href="{% url 'web:unidad_venta_detalle' unidad.pk %}"
+                               class="text-decoration-none fw-semibold">
+
+                                {{ unidad.nombre }}
+
+                            </a>
+                        </td>
+
+                        {% if consulta_global %}
+                        <td>
+                            {{ unidad.sector.ciudad.nombre }}
+
+                            <small class="text-muted">
+                                {{ unidad.sector.ciudad.estado.abreviacion }}
+                            </small>
+                        </td>
+
+                        <td>
+                            {{ unidad.sector.nombre }}
+                        </td>
+
+                        {% endif %}
+
+                        <td>{{ unidad.whatsapp }}</td>
+
+                        <td>
+
+                            {% if unidad.usuario %}
+                                {{ unidad.usuario.get_username }}
+                            {% else %}
+                                <span class="text-muted">
+                                    Sin cuenta
+                                </span>
+                            {% endif %}
+
+                        </td>
+
+                        <td class="text-center">
+                            {{ unidad.total_paquetes }}
+                        </td>
+
+                        <td>
+
+                            {% if unidad.activo %}
+
+                                <span class="badge bg-success">
+                                    Activa
+                                </span>
+
+                            {% else %}
+
+                                <span class="badge bg-secondary">
+                                    Inactiva
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td class="text-end text-nowrap">
+
+                            <a href="{% url 'web:unidad_venta_detalle' unidad.pk %}"
+                            class="btn btn-sm btn-outline-primary">
+                                Ver
+                            </a>
+
+                            {% if puede_administrar %}
+
+                                <a href="{% url 'web:unidad_venta_editar' unidad.pk %}"
+                                class="btn btn-sm btn-outline-secondary">
+                                    Editar
+                                </a>
+
+                            {% endif %}
+
+                            {% if es_administrador and not unidad.total_paquetes %}
+
+                                <a href="{% url 'web:unidad_venta_eliminar' unidad.pk %}"
+                                class="btn btn-sm btn-outline-danger">
+                                    Eliminar
+                                </a>
+
+                            {% endif %}
+
+                        </td>
+
+                    </tr>
+
+                    {% empty %}
+
+                    <tr>
+                        <td colspan="{% if es_administrador %}8{% else %}6{% endif %}"
+                            class="text-center text-muted py-4">
+
+                            No se encontraron Unidades de Venta.
+
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    <div class="mt-3">
+
+        {% include "web/catalogos/paginacion.html" %}
+
+    </div>
+
+    <div class="mt-4">
+
+        <a href="{% url 'web:inicio' %}"
+           class="btn btn-outline-secondary">
+            Regresar al inicio
+        </a>
+
+    </div>
+
+</div>
+
+{% if consulta_global %}
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const form = document.getElementById("formFiltros");
+    const estado = document.getElementById("filtro_estado");
+    const ciudad = document.getElementById("filtro_ciudad");
+    const sector = document.getElementById("filtro_sector");
+
+    estado.addEventListener("change", function () {
+
+        ciudad.value = "";
+        sector.value = "";
+
+        form.submit();
+
+    });
+
+    ciudad.addEventListener("change", function () {
+
+        sector.value = "";
+
+        form.submit();
+
+    });
+
+    sector.addEventListener("change", function () {
+
+        form.submit();
+
+    });
+
+});
+</script>
+
+{% endif %}
+
+{% endblock %}

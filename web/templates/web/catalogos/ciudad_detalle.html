@@ -1,0 +1,91 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de Ciudad | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="mb-4">Detalle de Ciudad</h3>
+
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-primary text-white">
+            Información general
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-sm-4">Código de Ciudad</dt>
+
+                <dd class="col-sm-8">
+                    {{ ciudad.codigo_ciudad }}
+                </dd>
+
+                <dt class="col-sm-4">Nombre</dt>
+
+                <dd class="col-sm-8">
+                    {{ ciudad.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Estado</dt>
+
+                <dd class="col-sm-8">
+                    {{ ciudad.estado.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Sectores registrados</dt>
+
+                <dd class="col-sm-8">
+                    {{ ciudad.total_sectores }}
+                </dd>
+
+            </dl>
+
+            {% if es_administrador and ciudad.total_sectores %}
+
+                <div class="alert alert-info mt-3 mb-0">
+
+                    Esta Ciudad tiene Sectores relacionados.
+                    No puede eliminarse ni cambiar de Estado.
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <div class="mt-4 d-flex flex-wrap gap-2">
+
+        {% if es_administrador %}
+
+            <a href="{% url 'web:ciudad_editar' ciudad.pk %}"
+            class="btn btn-primary">
+                Editar
+            </a>
+
+            {% if not ciudad.total_sectores %}
+
+                <a href="{% url 'web:ciudad_eliminar' ciudad.pk %}"
+                class="btn btn-outline-danger">
+                    Eliminar
+                </a>
+
+            {% endif %}
+
+        {% endif %}
+
+        <a href="{% url 'web:ciudades_lista' %}"
+        class="btn btn-outline-secondary">
+            Regresar
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,334 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de Unidad de Venta{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <div>
+
+            <h2 class="mb-1">
+
+                {{ unidad.nombre }}
+
+                {% if unidad.activo %}
+
+                    <span class="badge bg-success fs-6">
+                        Activa
+                    </span>
+
+                {% else %}
+
+                    <span class="badge bg-secondary fs-6">
+                        Inactiva
+                    </span>
+
+                {% endif %}
+
+            </h2>
+
+            <div class="text-muted">
+
+                {{ unidad.sector.nombre }} |
+                {{ unidad.sector.ciudad }}
+
+            </div>
+
+        </div>
+
+        <a href="{% url 'web:unidades_venta_lista' %}"
+           class="btn btn-outline-secondary">
+            Regresar
+        </a>
+
+    </div>
+
+    {% if not unidad.activo %}
+
+    <div class="alert alert-warning">
+
+        Esta Unidad de Venta está inactiva.
+
+        No puede iniciar nuevas operaciones,
+        pero puede concluir las que ya fueron iniciadas.
+
+    </div>
+
+    {% endif %}
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-6">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Paquetes registrados
+                    </div>
+
+                    <div class="display-6 fw-semibold">
+                        {{ total_paquetes }}
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-md-6">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Créditos disponibles del Sector
+                    </div>
+
+                    <div class="display-6 fw-semibold">
+                        {{ creditos_disponibles }}
+                    </div>
+
+                    <small class="text-muted">
+                        Saldo compartido entre las
+                        Unidades de Venta del Sector.
+                    </small>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-light">
+            <strong>Información general</strong>
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-sm-4">Estado</dt>
+
+                <dd class="col-sm-8">
+                    {{ unidad.sector.ciudad.estado.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Ciudad</dt>
+
+                <dd class="col-sm-8">
+                    {{ unidad.sector.ciudad.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Sector</dt>
+
+                <dd class="col-sm-8">
+                    {{ unidad.sector.codigo_sector }} -
+                    {{ unidad.sector.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Unidad de Venta</dt>
+
+                <dd class="col-sm-8">
+                    {{ unidad.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">WhatsApp</dt>
+
+                <dd class="col-sm-8">
+                    {{ unidad.whatsapp }}
+                </dd>
+
+                <dt class="col-sm-4">Comentarios</dt>
+
+                <dd class="col-sm-8">
+
+                    {% if unidad.comentarios %}
+
+                        {{ unidad.comentarios|linebreaksbr }}
+
+                    {% else %}
+
+                        <span class="text-muted">
+                            Sin comentarios
+                        </span>
+
+                    {% endif %}
+
+                </dd>
+
+            </dl>
+
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-light">
+            <strong>Cuenta de acceso</strong>
+        </div>
+
+        <div class="card-body">
+
+            {% if unidad.usuario %}
+
+                <dl class="row mb-0">
+
+                    <dt class="col-sm-4">
+                        Nombre de usuario
+                    </dt>
+
+                    <dd class="col-sm-8">
+                        {{ unidad.usuario.get_username }}
+                    </dd>
+
+                    <dt class="col-sm-4">
+                        Correo electrónico
+                    </dt>
+
+                    <dd class="col-sm-8">
+                        {{ unidad.usuario.email|default:"No registrado" }}
+                    </dd>
+
+                    <dt class="col-sm-4">
+                        Estado de la cuenta
+                    </dt>
+
+                    <dd class="col-sm-8">
+
+                        {% if unidad.usuario.is_active %}
+
+                            <span class="badge bg-success">
+                                Activa
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge bg-secondary">
+                                Inactiva
+                            </span>
+
+                        {% endif %}
+
+                    </dd>
+
+                </dl>
+
+            {% else %}
+
+                <p class="text-muted">
+                    Esta Unidad de Venta todavía
+                    no tiene una cuenta de acceso.
+                </p>
+
+                {% if puede_crear_usuario %}
+
+                <a href="{% url 'web:unidad_venta_crear_usuario' unidad.pk %}"
+                   class="btn btn-outline-primary">
+
+                    Crear cuenta de acceso
+
+                </a>
+
+                {% endif %}
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    {% if es_administrador and motivo_bloqueo %}
+
+    <div class="alert alert-info">
+        {{ motivo_bloqueo }}
+    </div>
+
+    {% endif %}
+
+    <div class="d-flex flex-wrap gap-2">
+
+        {% if puede_administrar %}
+
+            <a href="{% url 'web:unidad_venta_editar' unidad.pk %}"
+            class="btn btn-primary">
+
+                Modificar
+
+            </a>
+
+            <form method="post"
+                action="{% url 'web:unidad_venta_cambiar_estado' unidad.pk %}"
+                class="d-inline">
+
+                {% csrf_token %}
+
+                {% if unidad.activo %}
+
+                    <input type="hidden"
+                        name="activo"
+                        value="0">
+
+                    <button type="submit"
+                            class="btn btn-outline-warning"
+                            onclick="return confirm('¿Desea desactivar esta Unidad de Venta? No podrá iniciar nuevas operaciones.');">
+
+                        Desactivar
+
+                    </button>
+
+                {% else %}
+
+                    <input type="hidden"
+                        name="activo"
+                        value="1">
+
+                    <button type="submit"
+                            class="btn btn-outline-success"
+                            onclick="return confirm('¿Desea activar esta Unidad de Venta?');">
+
+                        Activar
+
+                    </button>
+
+                {% endif %}
+
+            </form>
+
+        {% endif %}
+
+        {% if puede_eliminar %}
+
+            <a href="{% url 'web:unidad_venta_eliminar' unidad.pk %}"
+            class="btn btn-outline-danger">
+
+                Eliminar
+
+            </a>
+
+        {% endif %}
+
+        <a href="{% url 'web:unidades_venta_lista' %}"
+        class="btn btn-outline-secondary">
+
+            Regresar
+
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

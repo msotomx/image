@@ -1,22 +1,28 @@
 import uuid
 from uuid import uuid4
-
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.db.models import Q, Count, Max
+from django.core.paginator import Paginator
+from django.http import Http404
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import (
+    require_GET,
+    require_http_methods,
+)
 
 from web.models import Sector, UnidadVenta, PaqueteImagen, Imagen
-from web.models import IntentoEntrega
+from web.models import IntentoEntrega, Estado, Ciudad
 from web.forms import RecepcionImagenForm
 from web.services.procesamiento import recibir_imagen, procesar_variantes
 from web.services.creditos import cerrar_operacion
 from web.services.creditos import obtener_creditos_disponibles
-from django.contrib.admin.views.decorators import staff_member_required
 from web.services.intentos_entrega import (
     listar_entregas_pendientes_revision,
     registrar_revision_entrega,
+    resumir_entregas_pendientes_revision,
 )
 from web.forms_entrega import RevisionEntregaForm
 from web.services.entrega import enviar_imagenes_por_email
@@ -24,78 +30,221 @@ from web.services.whatsapp_qr import generar_qr_whatsapp
 from web.services.whatsapp_clientes import (
     registrar_whatsapp_cliente,
 )
+from web.services.permisos import (
+    es_administrador,
+    es_staff_operativo,
+    validar_permiso_administrativo,
+    validar_permiso_consulta_global,
+    puede_consultar_globalmente,
+)
+from web.services.consulta_operaciones import (
+    ESTADOS_OPERACION,
+    consultar_operaciones,
+    obtener_detalle_operacion,
+    obtener_unidad_venta_operativa,
+)
+from web.forms_dashboard import (
+    DashboardAdminFiltroForm,
+)
+from web.services.consulta_dashboard import (
+    consultar_dashboard,
+)
 
 
 @login_required
+@never_cache
 def inicio(request):
-    sector = Sector.objects.filter(
-        usuario=request.user
-    ).first()
 
-    unidad_venta = UnidadVenta.objects.filter(
-        usuario=request.user
-    ).select_related("sector").first()
-
-    sector_saldo = sector or (
-        unidad_venta.sector if unidad_venta else None
+    administrador = es_administrador(
+        request.user
     )
 
-    creditos_disponibles = (
-        obtener_creditos_disponibles(sector_saldo.id)
-        if sector_saldo else None
+    staff_operativo = es_staff_operativo(
+        request.user
+    )
+
+    consulta_global = puede_consultar_globalmente(
+        request.user
+    )
+
+    sector = None
+    unidad_venta = None
+    creditos_disponibles = None
+
+    dashboard = None
+    formulario_dashboard = None
+
+    # Dashboard exclusivo del administrador.
+
+    if administrador:
+
+        datos_filtros = request.GET.copy()
+
+        if not datos_filtros.get("periodo"):
+            datos_filtros["periodo"] = "MES"
+
+        formulario_dashboard = (
+            DashboardAdminFiltroForm(
+                datos_filtros
+            )
+        )
+
+        if formulario_dashboard.is_valid():
+
+            dashboard = consultar_dashboard(
+                usuario=request.user,
+                filtros=(
+                    formulario_dashboard.cleaned_data
+                ),
+            )
+
+    # Funcionalidad existente de Sectores
+    # y Unidades de Venta.
+
+    if (
+        request.user.is_active
+        and not request.user.is_staff
+        and not request.user.is_superuser
+    ):
+
+        sector = (
+            Sector.objects
+            .filter(usuario=request.user)
+            .select_related("ciudad")
+            .first()
+        )
+
+        unidad_venta = (
+            UnidadVenta.objects
+            .filter(usuario=request.user)
+            .select_related("sector")
+            .first()
+        )
+
+        sector_saldo = (
+            sector
+            or (
+                unidad_venta.sector
+                if unidad_venta
+                else None
+            )
+        )
+
+        creditos_disponibles = (
+            obtener_creditos_disponibles(
+                sector_saldo.id
+            )
+            if sector_saldo
+            else None
+        )
+
+    # Acceso al menú de reportes.
+
+    puede_consultar_reportes = bool(
+        consulta_global
+        or (
+            request.user.is_active
+            and not request.user.is_staff
+            and not request.user.is_superuser
+            and (
+                (sector is not None)
+                != (unidad_venta is not None)
+            )
+        )
     )
 
     context = {
         "sector": sector,
         "unidad_venta": unidad_venta,
         "creditos_disponibles": creditos_disponibles,
+
+        "es_administrador": administrador,
+        "es_staff_operativo": staff_operativo,
+        "consulta_global": consulta_global,
+
+        "dashboard": dashboard,
+        "formulario_dashboard": formulario_dashboard,
+        "puede_consultar_reportes": (
+            puede_consultar_reportes
+        ),
     }
 
-    return render(request, "web/inicio.html", context)
+    return render(
+        request,
+        "web/inicio.html",
+        context,
+    )
 
 @login_required
 def recibir_fotografia(request):
-    unidad_venta = UnidadVenta.objects.filter(
-        usuario=request.user
-    ).first()
+
+    unidad_venta = obtener_unidad_venta_operativa(
+        request.user
+    )
 
     if unidad_venta is None:
+
         messages.error(
             request,
-            "Solo las Unidades de Venta pueden enviar fotografías."
+            "Solo las Unidades de Venta pueden "
+            "enviar fotografías.",
         )
+
+        return redirect("web:inicio")
+
+    if not unidad_venta.activo:
+
+        messages.error(
+            request,
+            "Tu Unidad de Venta está inactiva. "
+            "No puedes iniciar nuevas operaciones "
+            "de procesamiento de fotografías.",
+        )
+
         return redirect("web:inicio")
 
     if request.method == "POST":
-        form = RecepcionImagenForm(request.POST, request.FILES)
+
+        form = RecepcionImagenForm(
+            request.POST,
+            request.FILES,
+        )
 
         if form.is_valid():
+
             codigo_proceso = uuid.uuid4().hex.upper()
 
             try:
+
                 paquetes = recibir_imagen(
                     unidad_venta_id=unidad_venta.pk,
                     codigo_proceso=codigo_proceso,
-                    imagen_original=form.cleaned_data["imagen_original"],
+                    imagen_original=(
+                        form.cleaned_data["imagen_original"]
+                    ),
                 )
 
             except ValueError as exc:
+
                 messages.error(request, str(exc))
 
             else:
+
                 messages.success(
                     request,
                     f"Fotografía recibida correctamente. "
                     f"Se reservaron {len(paquetes)} crédito(s) "
                     f"para generar {len(paquetes) * 3} imágenes. "
-                    f"Operación: {codigo_proceso}"
+                    f"Operación: {codigo_proceso}",
                 )
-#                return redirect("web:inicio")
+
                 return redirect(
                     "web:ver_imagenes",
                     codigo_proceso=codigo_proceso,
                 )
+
     else:
+
         form = RecepcionImagenForm()
 
     return render(
@@ -106,9 +255,10 @@ def recibir_fotografia(request):
 
 @login_required
 def ver_imagenes(request, codigo_proceso):
-    unidad_venta = UnidadVenta.objects.filter(
-        usuario=request.user
-    ).first()
+
+    unidad_venta = obtener_unidad_venta_operativa(
+        request.user
+    )
 
     if unidad_venta is None:
         messages.error(
@@ -441,75 +591,275 @@ def ver_imagenes(request, codigo_proceso):
         },
     )
 
+def _obtener_id_filtro_operaciones(valor):
+
+    try:
+        identificador = int(valor)
+
+    except (TypeError, ValueError):
+        return None
+
+    if not 1 <= identificador <= 9223372036854775807:
+        return None
+
+    return identificador
+
+
+def _obtener_fecha_filtro_operaciones(valor):
+
+    from datetime import date
+
+    if not valor:
+        return None
+
+    try:
+        return date.fromisoformat(valor)
+
+    except (TypeError, ValueError):
+        return None
+
 @login_required
+@never_cache
+@require_GET
 def historial_operaciones(request):
-    unidad_venta = (
-        UnidadVenta.objects
-        .filter(usuario=request.user)
-        .first()
+
+    consulta_global = puede_consultar_globalmente(
+        request.user
     )
 
-    if unidad_venta is None:
+    unidad_venta = None
+
+    if not consulta_global:
+
+        unidad_venta = obtener_unidad_venta_operativa(
+            request.user
+        )
+
+        if unidad_venta is None:
+
+            messages.error(
+                request,
+                "No tiene autorización para consultar "
+                "el historial de operaciones."
+            )
+
+            return redirect("web:inicio")
+
+    filtros = {
+        "estado": None,
+        "ciudad": None,
+        "sector": None,
+        "unidad_venta": None,
+        "codigo_proceso": "",
+        "fecha_desde": None,
+        "fecha_hasta": None,
+        "estado_operacion": "",
+    }
+
+    estados = Estado.objects.none()
+    ciudades = Ciudad.objects.none()
+    sectores = Sector.objects.none()
+    unidades_venta = UnidadVenta.objects.none()
+
+    if consulta_global:
+
+        estados = Estado.objects.order_by(
+            "nombre", "pk"
+        )
+
+        ciudades = Ciudad.objects.order_by(
+            "nombre", "pk"
+        )
+
+        sectores = Sector.objects.order_by(
+            "nombre", "pk"
+        )
+
+        unidades_venta = UnidadVenta.objects.order_by(
+            "nombre", "pk"
+        )
+
+        estado_id = _obtener_id_filtro_operaciones(
+            request.GET.get("estado")
+        )
+
+        if estado_id:
+
+            if estados.filter(pk=estado_id).exists():
+
+                filtros["estado"] = estado_id
+
+                ciudades = ciudades.filter(
+                    estado_id=estado_id
+                )
+
+                sectores = sectores.filter(
+                    ciudad__estado_id=estado_id
+                )
+
+                unidades_venta = unidades_venta.filter(
+                    sector__ciudad__estado_id=estado_id
+                )
+
+        ciudad_id = _obtener_id_filtro_operaciones(
+            request.GET.get("ciudad")
+        )
+
+        if ciudad_id:
+
+            if ciudades.filter(pk=ciudad_id).exists():
+
+                filtros["ciudad"] = ciudad_id
+
+                sectores = sectores.filter(
+                    ciudad_id=ciudad_id
+                )
+
+                unidades_venta = unidades_venta.filter(
+                    sector__ciudad_id=ciudad_id
+                )
+
+        sector_id = _obtener_id_filtro_operaciones(
+            request.GET.get("sector")
+        )
+
+        if sector_id:
+
+            if sectores.filter(pk=sector_id).exists():
+
+                filtros["sector"] = sector_id
+
+                unidades_venta = unidades_venta.filter(
+                    sector_id=sector_id
+                )
+
+        unidad_id = _obtener_id_filtro_operaciones(
+            request.GET.get("unidad_venta")
+        )
+
+        if unidad_id:
+
+            if unidades_venta.filter(pk=unidad_id).exists():
+
+                filtros["unidad_venta"] = unidad_id
+
+    filtros["codigo_proceso"] = (
+        request.GET.get("codigo_proceso", "")
+        .strip()[:40]
+    )
+
+    filtros["fecha_desde"] = (
+        _obtener_fecha_filtro_operaciones(
+            request.GET.get("fecha_desde")
+        )
+    )
+
+    filtros["fecha_hasta"] = (
+        _obtener_fecha_filtro_operaciones(
+            request.GET.get("fecha_hasta")
+        )
+    )
+
+    estado_operacion = request.GET.get(
+        "estado_operacion", ""
+    )
+
+    if estado_operacion in dict(ESTADOS_OPERACION):
+
+        filtros["estado_operacion"] = estado_operacion
+
+    operaciones = consultar_operaciones(
+        usuario=request.user,
+        filtros=filtros,
+    )
+
+    if (
+        filtros["fecha_desde"]
+        and filtros["fecha_hasta"]
+        and filtros["fecha_desde"] > filtros["fecha_hasta"]
+    ):
+
         messages.error(
             request,
-            "Solo las Unidades de Venta pueden consultar su historial."
+            "La fecha inicial no puede ser posterior "
+            "a la fecha final."
         )
-        return redirect("web:inicio")
 
-    operaciones = (
-        PaqueteImagen.objects
-        .filter(unidad_venta=unidad_venta)
-        .values("codigo_proceso")
-        .annotate(
-            fecha_creacion=Max("fecha_creacion"),
-            total_paquetes=Count("id"),
-            fecha_cierre=Max("fecha_cierre"),
-            paquetes_cerrados=Count(
-                "id",
-                filter=Q(estado=PaqueteImagen.EstadoPaquete.CERRADO),
-            ),
-            paquetes_listos=Count(
-                "id",
-                filter=Q(estado=PaqueteImagen.EstadoPaquete.LISTO),
-            ),
-            paquetes_procesando=Count(
-                "id",
-                filter=Q(estado=PaqueteImagen.EstadoPaquete.PROCESANDO),
-            ),
-        )
-        .order_by("-fecha_creacion")
+        operaciones = operaciones.none()
+
+    paginador = Paginator(operaciones, 25)
+
+    pagina = paginador.get_page(
+        request.GET.get("page")
     )
 
-    operaciones = list(operaciones)
+    parametros = request.GET.copy()
 
-    for operacion in operaciones:
+    parametros.pop("page", None)
 
-        total = operacion["total_paquetes"]
+    if not consulta_global:
 
-        if operacion["paquetes_cerrados"] == total:
-            estado = "CERRADO"
-
-        elif operacion["paquetes_procesando"] > 0:
-            estado = "PROCESANDO"
-
-        elif operacion["paquetes_listos"] == total:
-            estado = "LISTO"
-
-        else:
-            estado = "RECIBIDO"
-
-        operacion["estado_operacion"] = estado
+        for campo in (
+            "estado",
+            "ciudad",
+            "sector",
+            "unidad_venta",
+        ):
+            parametros.pop(campo, None)
 
     return render(
         request,
         "web/historial_operaciones.html",
         {
+            "consulta_global": consulta_global,
             "unidad_venta": unidad_venta,
-            "operaciones": operaciones,
+            "operaciones": pagina.object_list,
+            "pagina": pagina,
+            "total_registros": paginador.count,
+            "parametros": parametros.urlencode(),
+            "filtros": filtros,
+            "estados": estados,
+            "ciudades": ciudades,
+            "sectores": sectores,
+            "unidades_venta": unidades_venta,
+            "estados_operacion": ESTADOS_OPERACION,
         },
     )
 
-@staff_member_required
+@login_required
+@never_cache
+@require_GET
+def operacion_detalle(request, codigo_proceso):
+    """
+    Consulta administrativa de una operación.
+
+    Exclusiva para Administrador y Staff.
+    No ejecuta acciones comerciales.
+    """
+
+    validar_permiso_consulta_global(
+        request.user
+    )
+
+    detalle = obtener_detalle_operacion(
+        usuario=request.user,
+        codigo_proceso=codigo_proceso,
+    )
+
+    if detalle is None:
+
+        raise Http404(
+            "La operación no existe."
+        )
+
+    return render(
+        request,
+        "web/operacion_detalle.html",
+        detalle,
+    )
+
+@login_required
+@never_cache
 def entregas_pendientes_revision(request):
     """
     Consulta administrativa de entregas pendientes.
@@ -517,21 +867,15 @@ def entregas_pendientes_revision(request):
     Solo lectura. No modifica intentos ni créditos.
     """
 
+    validar_permiso_consulta_global(request.user)
+
     entregas = listar_entregas_pendientes_revision(
-        minutos=15
+        minutos=15,
     )
 
-    resumen = {
-        "total": len(entregas),
-        "tiempo_excedido": sum(
-            1 for entrega in entregas
-            if entrega["motivo_revision"] == "TIEMPO_EXCEDIDO"
-        ),
-        "sin_fecha_inicio": sum(
-            1 for entrega in entregas
-            if entrega["motivo_revision"] == "SIN_FECHA_INICIO"
-        ),
-    }
+    resumen = resumir_entregas_pendientes_revision(
+        entregas,
+    )
 
     return render(
         request,
@@ -542,35 +886,20 @@ def entregas_pendientes_revision(request):
         },
     )
 
-@staff_member_required
-def detalle_intento_entrega(request, intento_id):
-    """
-    Consulta administrativa del detalle de un intento.
-
-    Solo lectura.
-    No modifica estados ni créditos.
-    """
-
-    intento = get_object_or_404(
-        IntentoEntrega,
-        pk=intento_id,
-    )
-
-    return render(
-        request,
-        "web/detalle_intento_entrega.html",
-        {
-            "intento": intento,
-        },
-    )
-
-@staff_member_required
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
 def detalle_intento_entrega(request, intento_id):
     """
     Consulta y registro de revisión administrativa.
 
     No realiza envíos ni modifica créditos.
     """
+    validar_permiso_consulta_global(request.user)
+
+    if request.method == "POST":
+
+        validar_permiso_administrativo(request.user)
 
     intento = get_object_or_404(
         IntentoEntrega,
@@ -578,7 +907,8 @@ def detalle_intento_entrega(request, intento_id):
     )
 
     puede_revisar = (
-        intento.estado == IntentoEntrega.Estado.ENVIANDO
+        es_administrador(request.user)
+        and intento.estado == IntentoEntrega.Estado.ENVIANDO
         and intento.fecha_revision is None
     )
 

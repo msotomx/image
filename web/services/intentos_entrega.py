@@ -2,6 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from web.models import IntentoEntrega, PaqueteImagen
+from web.services.permisos import es_administrador
 
 
 @transaction.atomic
@@ -240,14 +241,10 @@ def autorizar_reintento_entrega(
     if canal not in IntentoEntrega.Canal.values:
         raise ValueError("Canal de entrega no válido.")
 
-    if (
-        usuario is None
-        or not getattr(usuario, "is_authenticated", False)
-        or not getattr(usuario, "is_active", False)
-        or not getattr(usuario, "is_staff", False)
-    ):
+    if not es_administrador(usuario):
         raise ValueError(
-            "El usuario no está autorizado para reintentar entregas."
+            "El usuario no está autorizado "
+            "para reintentar entregas."
         )
 
     destinatario = destinatario.strip()
@@ -528,6 +525,30 @@ def listar_entregas_pendientes_revision(
 
     return resultado
 
+def resumir_entregas_pendientes_revision(
+    entregas: list[dict],
+) -> dict:
+    """
+    Genera el resumen de entregas pendientes
+    de revisión administrativa.
+
+    No realiza consultas adicionales ni modifica registros.
+    """
+
+    return {
+        "total": len(entregas),
+
+        "tiempo_excedido": sum(
+            1 for entrega in entregas
+            if entrega["motivo_revision"] == "TIEMPO_EXCEDIDO"
+        ),
+
+        "sin_fecha_inicio": sum(
+            1 for entrega in entregas
+            if entrega["motivo_revision"] == "SIN_FECHA_INICIO"
+        ),
+    }
+
 @transaction.atomic
 def registrar_revision_entrega(
     intento_id: int,
@@ -541,12 +562,7 @@ def registrar_revision_entrega(
     No modifica el estado técnico ni autoriza reenvíos.
     """
 
-    if not (
-        usuario
-        and usuario.is_authenticated
-        and usuario.is_active
-        and usuario.is_staff
-    ):
+    if not es_administrador(usuario):
         raise ValueError(
             "Se requiere un administrador activo."
         )

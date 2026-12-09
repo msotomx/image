@@ -1,0 +1,403 @@
+{% extends "web/base.html" %}
+
+{% block title %}Consulta de pagos | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <h3 class="mb-0">Consulta de pagos</h3>
+
+        <div>
+            <a href="{% url 'web:inicio' %}"
+               class="btn btn-outline-secondary">
+                Inicio
+            </a>
+
+            {% if es_administrador %}
+
+                <a href="{% url 'web:pago_manual_captura' %}"
+                class="btn btn-primary">
+                    Registrar pago
+                </a>
+
+            {% endif %}
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-primary text-white">
+            Filtros de consulta
+        </div>
+
+        <div class="card-body">
+
+            <form method="get">
+
+                {% for error in form.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ error }}
+                    </div>
+                {% endfor %}
+
+                <div class="row g-3">
+
+                    {% for field in form %}
+
+                        <div class="{% if field.name == 'q' %}col-12{% else %}col-md-6 col-lg-4{% endif %}">
+
+                            <label for="{{ field.id_for_label }}"
+                                   class="form-label">
+                                {{ field.label }}
+                            </label>
+
+                            {{ field }}
+
+                            {% for error in field.errors %}
+                                <div class="text-danger small mt-1">
+                                    {{ error }}
+                                </div>
+                            {% endfor %}
+
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <div class="d-flex justify-content-end gap-2 mt-4">
+
+                    <a href="{% url 'web:pagos_lista' %}"
+                       class="btn btn-outline-secondary">
+                        Limpiar filtros
+                    </a>
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Consultar
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="card-header d-flex
+                    justify-content-between align-items-center">
+
+            <strong>Pagos registrados</strong>
+
+            <span class="text-muted small">
+                {{ total_registros }} registro{{ total_registros|pluralize }}
+            </span>
+
+        </div>
+
+        <div class="card-body p-0">
+
+            <div class="table-responsive">
+
+                <table class="table table-hover
+                              align-middle mb-0">
+
+                    <thead class="table-light">
+
+                        <tr>
+                            <th>Fecha</th>
+                            <th>Ciudad / Sector</th>
+                            <th>Forma de pago</th>
+                            <th>Referencia</th>
+                            <th class="text-end">Importe</th>
+                            <th class="text-end">Créditos</th>
+                            <th class="text-end">Disponibles</th>
+                            <th>Tipo</th>
+                            <th></th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        {% for pago in pagina %}
+
+                            <tr>
+
+                                <td class="text-nowrap">
+                                    {{ pago.fecha_pago|date:"d/m/Y" }}
+                                </td>
+
+                                <td>
+
+                                    <div class="fw-semibold">
+                                        {{ pago.sector.nombre }}
+                                    </div>
+
+                                    <div class="small text-muted">
+                                        {{ pago.sector.ciudad.nombre }}
+                                    </div>
+
+                                </td>
+
+                                <td>
+                                    {{ pago.get_forma_pago_display|default:"Sin registrar" }}
+                                </td>
+
+                                <td class="text-break">
+                                    {{ pago.referencia_pago|default:"—" }}
+                                </td>
+
+                                <td class="text-end text-nowrap">
+
+                                    ${{ pago.importe_pagado|floatformat:2 }}
+
+                                    {% if pago.tipo_registro == "PRUEBA" %}
+                                        <div class="small text-muted">
+                                            Simulado
+                                        </div>
+                                    {% elif pago.tipo_registro == "ANTERIOR" %}
+                                        <div class="small text-muted">
+                                            Sin clasificar
+                                        </div>
+                                    {% endif %}
+
+                                </td>
+
+                                <td class="text-end">
+                                    {{ pago.paquetes_pagados }}
+                                </td>
+
+                                <td class="text-end fw-semibold">
+
+                                    {% if pago.cancelado %}
+                                        0
+                                    {% else %}
+                                        {{ pago.creditos_disponibles }}
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    {% if pago.tipo_registro == "PRUEBA" %}
+
+                                        <span class="badge text-bg-warning">
+                                            Prueba
+                                        </span>
+
+                                    {% elif pago.tipo_registro == "ANTERIOR" %}
+
+                                        <span class="badge text-bg-secondary">
+                                            Anterior
+                                        </span>
+
+                                    {% else %}
+
+                                        <span class="badge text-bg-success">
+                                            Real
+                                        </span>
+
+                                    {% endif %}
+
+                                    {% if pago.cancelado %}
+
+                                        <span class="badge text-bg-danger">
+                                            Cancelado
+                                        </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    <a href="{% url 'web:pago_detalle' pago.pk %}"
+                                       class="btn btn-outline-primary btn-sm">
+                                        Detalle
+                                    </a>
+
+                                </td>
+
+                            </tr>
+
+                        {% empty %}
+
+                            <tr>
+                                <td colspan="9"
+                                    class="text-center text-muted py-5">
+
+                                    {% if form.errors %}
+                                        Corrige los filtros de consulta.
+                                    {% else %}
+                                        No se encontraron pagos.
+                                    {% endif %}
+
+                                </td>
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        {% if pagina.paginator.count %}
+
+            <div class="card-footer">
+
+                <div class="d-flex flex-wrap
+                            justify-content-between
+                            align-items-center gap-2">
+
+                    <small class="text-muted">
+
+                        Mostrando
+                        {{ pagina.start_index }} -
+                        {{ pagina.end_index }}
+                        de {{ total_registros }} registros
+
+                    </small>
+
+                    {% if pagina.has_other_pages %}
+
+                        <nav aria-label="Paginación de pagos">
+
+                            <ul class="pagination pagination-sm mb-0">
+
+                                {% if pagina.has_previous %}
+
+                                    <li class="page-item">
+                                        <a class="page-link"
+                                           href="?{{ parametros }}&amp;page=1">
+                                            Primera
+                                        </a>
+                                    </li>
+
+                                    <li class="page-item">
+                                        <a class="page-link"
+                                           href="?{{ parametros }}&amp;page={{ pagina.previous_page_number }}">
+                                            Anterior
+                                        </a>
+                                    </li>
+
+                                {% endif %}
+
+                                <li class="page-item active">
+                                    <span class="page-link"
+                                          aria-current="page">
+
+                                        {{ pagina.number }}
+                                        de {{ pagina.paginator.num_pages }}
+
+                                    </span>
+                                </li>
+
+                                {% if pagina.has_next %}
+
+                                    <li class="page-item">
+                                        <a class="page-link"
+                                           href="?{{ parametros }}&amp;page={{ pagina.next_page_number }}">
+                                            Siguiente
+                                        </a>
+                                    </li>
+
+                                    <li class="page-item">
+                                        <a class="page-link"
+                                           href="?{{ parametros }}&amp;page={{ pagina.paginator.num_pages }}">
+                                            Última
+                                        </a>
+                                    </li>
+
+                                {% endif %}
+
+                            </ul>
+
+                        </nav>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+    <div class="small text-muted mt-3">
+
+        Las recargas de prueba y los registros anteriores
+        sin clasificar no representan ingresos reales confirmados.
+
+    </div>
+
+</div>
+
+{{ sectores|json_script:"datos-sectores" }}
+
+<script>
+
+    document.addEventListener("DOMContentLoaded", function () {
+
+        const ciudad = document.getElementById("id_ciudad");
+        const sector = document.getElementById("id_sector");
+
+        const sectores = JSON.parse(
+            document.getElementById("datos-sectores").textContent
+        );
+
+        function actualizarSectores(conservarSeleccion) {
+
+            const seleccionado = conservarSeleccion
+                ? sector.value
+                : "";
+
+            sector.replaceChildren(
+                new Option("Todos los Sectores", "")
+            );
+
+            sectores
+                .filter(item =>
+                    !ciudad.value ||
+                    String(item.ciudad_id) === ciudad.value
+                )
+                .forEach(item => {
+
+                    const opcion = new Option(
+                        `${item.codigo_sector} - ${item.nombre}`,
+                        item.id
+                    );
+
+                    if (String(item.id) === seleccionado) {
+                        opcion.selected = true;
+                    }
+
+                    sector.add(opcion);
+
+                });
+
+        }
+
+        ciudad.addEventListener("change", function () {
+            actualizarSectores(false);
+        });
+
+        actualizarSectores(true);
+
+    });
+
+</script>
+
+{% endblock %}

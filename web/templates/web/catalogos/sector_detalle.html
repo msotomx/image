@@ -1,0 +1,315 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de Sector | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="mb-4">
+        {{ sector.codigo_sector }} — {{ sector.nombre }}
+    </h3>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Créditos disponibles
+                    </div>
+
+                    <h2 class="text-success mb-0">
+                        {{ creditos_disponibles }}
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-md-4">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Pagos registrados
+                    </div>
+
+                    <h2 class="mb-0">
+                        {{ total_pagos }}
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-md-4">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Unidades de Venta
+                    </div>
+
+                    <h2 class="mb-0">
+                        {{ total_unidades }}
+                    </h2>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-primary text-white">
+            Información general
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-sm-4">Código</dt>
+                <dd class="col-sm-8">
+                    {{ sector.codigo_sector }}
+                </dd>
+
+                <dt class="col-sm-4">Sector</dt>
+                <dd class="col-sm-8">
+                    {{ sector.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Estado</dt>
+                <dd class="col-sm-8">
+                    {{ sector.ciudad.estado.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Ciudad</dt>
+                <dd class="col-sm-8">
+                    {{ sector.ciudad.nombre }}
+                </dd>
+
+                <dt class="col-sm-4">Representante</dt>
+                <dd class="col-sm-8">
+                    {{ sector.representante }}
+                </dd>
+
+                <dt class="col-sm-4">Teléfono principal</dt>
+                <dd class="col-sm-8">
+                    {{ sector.telefono1 }}
+                </dd>
+
+                <dt class="col-sm-4">Teléfono adicional</dt>
+                <dd class="col-sm-8">
+                    {{ sector.telefono2|default:"—" }}
+                </dd>
+
+                <dt class="col-sm-4">Correo electrónico</dt>
+                <dd class="col-sm-8">
+                    {{ sector.email|default:"—" }}
+                </dd>
+
+                <dt class="col-sm-4">Instagram</dt>
+                <dd class="col-sm-8">
+                    {{ sector.instagram|default:"—" }}
+                </dd>
+
+                <dt class="col-sm-4">Dirección</dt>
+                <dd class="col-sm-8">
+                    {{ sector.direccion|default:"—"|linebreaksbr }}
+                </dd>
+
+                {% if es_administrador %}
+
+                    <dt class="col-sm-4">INE</dt>
+
+                    <dd class="col-sm-8">
+
+                        {% if sector.ine %}
+
+                            <div class="mb-2">
+
+                                <span class="badge bg-success">
+                                    Documento registrado
+                                </span>
+
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2">
+
+                                <a href="{% url 'web:sector_ine_ver' sector.pk %}"
+                                class="btn btn-sm btn-outline-primary">
+                                    Descargar INE
+                                </a>
+
+                                <a href="{% url 'web:sector_ine_cargar' sector.pk %}"
+                                class="btn btn-sm btn-outline-secondary">
+                                    Sustituir
+                                </a>
+
+                                <a href="{% url 'web:sector_ine_eliminar' sector.pk %}"
+                                class="btn btn-sm btn-outline-danger">
+                                    Eliminar INE
+                                </a>
+
+                            </div>
+
+                        {% else %}
+
+                            <div class="text-muted mb-2">
+                                Sin documento registrado
+                            </div>
+
+                            <a href="{% url 'web:sector_ine_cargar' sector.pk %}"
+                            class="btn btn-sm btn-outline-primary">
+                                Registrar INE
+                            </a>
+
+                        {% endif %}
+
+                    </dd>
+
+                {% endif %}
+            </dl>
+
+        </div>
+
+    </div>
+
+    {% if es_administrador and motivo_bloqueo %}
+    
+        <div class="alert alert-info">
+            {{ motivo_bloqueo }}
+        </div>
+
+    {% endif %}
+
+    <!-- Cuenta de acceso del Sector -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-light">
+
+            <strong>Cuenta de acceso</strong>
+
+        </div>
+
+        <div class="card-body">
+
+            {% if sector.usuario %}
+
+                <dl class="row mb-0">
+
+                    <dt class="col-sm-4">
+                        Nombre de usuario
+                    </dt>
+
+                    <dd class="col-sm-8">
+                        {{ sector.usuario.get_username }}
+                    </dd>
+
+                    <dt class="col-sm-4">
+                        Correo electrónico
+                    </dt>
+
+                    <dd class="col-sm-8">
+                        {{ sector.usuario.email|default:"No registrado" }}
+                    </dd>
+
+                    <dt class="col-sm-4">
+                        Estado de la cuenta
+                    </dt>
+
+                    <dd class="col-sm-8">
+
+                        {% if sector.usuario.is_active %}
+
+                            <span class="badge bg-success">
+                                Activa
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge bg-secondary">
+                                Inactiva
+                            </span>
+
+                        {% endif %}
+
+                    </dd>
+
+                </dl>
+
+            {% else %}
+
+                <p class="text-muted">
+
+                    Este Sector todavía no tiene
+                    una cuenta de acceso.
+
+                </p>
+
+                {% if es_administrador %}
+
+                    <a href="{% url 'web:sector_crear_usuario' sector.pk %}"
+                    class="btn btn-outline-primary">
+
+                        Crear cuenta de acceso
+
+                    </a>
+
+                {% endif %}                
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- Botones de acciones al final -->
+
+    <div class="d-flex flex-wrap gap-2 mb-4">
+
+        {% if es_administrador %}
+
+            <a href="{% url 'web:sector_editar' sector.pk %}"
+            class="btn btn-primary">
+                Editar
+            </a>
+
+            {% if not motivo_bloqueo %}
+
+                <a href="{% url 'web:sector_eliminar' sector.pk %}"
+                class="btn btn-outline-danger">
+                    Eliminar
+                </a>
+
+            {% endif %}
+
+        {% endif %}
+
+        <a href="{% url 'web:sectores_lista' %}"
+        class="btn btn-outline-secondary">
+            Regresar
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

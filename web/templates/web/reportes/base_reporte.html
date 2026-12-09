@@ -1,0 +1,60 @@
+{% extends "web/base.html" %}
+
+{% block title %}
+    {{ titulo_reporte }}
+{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex flex-wrap
+                justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <h3 class="mb-0">
+            {{ titulo_reporte }}
+        </h3>
+
+        <a href="{% url 'web:reportes_inicio' %}"
+           class="btn btn-outline-secondary">
+            Regresar a reportes
+        </a>
+
+    </div>
+
+    {% include "web/reportes/filtros.html" %}
+
+    {% if resultado != None %}
+
+        <div class="d-flex flex-wrap
+                    justify-content-between
+                    align-items-center
+                    gap-3 mb-3">
+
+            <div>
+
+                <span class="text-muted">
+                    Periodo consultado:
+                </span>
+
+                <strong>
+                    {{ filtros.fecha_desde|date:"d/m/Y" }}
+                    al
+                    {{ filtros.fecha_hasta|date:"d/m/Y" }}
+                </strong>
+
+            </div>
+
+            {% include "web/reportes/acciones.html" %}
+
+        </div>
+
+        {% block resultado_reporte %}
+        {% endblock %}
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

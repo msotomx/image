@@ -1,0 +1,261 @@
+{% extends "web/catalogos/formulario.html" %}
+
+{% block content %}
+
+{{ block.super }}
+
+{% if es_administrador and not form.es_edicion %}
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const estado = document.getElementById("id_estado");
+    const ciudad = document.getElementById("id_ciudad");
+    const sector = document.getElementById("id_sector");
+
+    if (!estado || !ciudad || !sector) {
+        return;
+    }
+
+    const urlCiudades =
+        "{% url 'web:ciudades_por_estado' 0 %}";
+
+    const urlSectores =
+        "{% url 'web:sectores_por_ciudad' 0 %}";
+
+    let controladorCiudades = null;
+    let controladorSectores = null;
+
+    function limpiarSelect(select, texto) {
+
+        select.replaceChildren(
+            new Option(texto, "")
+        );
+
+    }
+
+    function construirUrl(url, id) {
+
+        return url.replace(
+            "/0/",
+            "/" + encodeURIComponent(id) + "/"
+        );
+
+    }
+
+    function cancelarCiudades() {
+
+        if (controladorCiudades) {
+            controladorCiudades.abort();
+        }
+
+    }
+
+    function cancelarSectores() {
+
+        if (controladorSectores) {
+            controladorSectores.abort();
+        }
+
+    }
+
+    async function cargarCiudades() {
+
+        cancelarCiudades();
+        cancelarSectores();
+
+        limpiarSelect(
+            ciudad,
+            "Seleccione una Ciudad"
+        );
+
+        limpiarSelect(
+            sector,
+            "Seleccione un Sector"
+        );
+
+        ciudad.disabled = true;
+        sector.disabled = true;
+
+        const estadoId = estado.value;
+
+        if (!estadoId) {
+            return;
+        }
+
+        const controlador = new AbortController();
+
+        controladorCiudades = controlador;
+
+        limpiarSelect(ciudad, "Cargando ciudades...");
+
+        try {
+
+            const respuesta = await fetch(
+                construirUrl(urlCiudades, estadoId),
+                {
+                    signal: controlador.signal,
+                    credentials: "same-origin",
+                    headers: {
+                        "Accept": "application/json"
+                    }
+                }
+            );
+
+            if (!respuesta.ok) {
+                throw new Error("Error al consultar ciudades");
+            }
+
+            const datos = await respuesta.json();
+
+            if (
+                controlador.signal.aborted ||
+                estado.value !== estadoId
+            ) {
+                return;
+            }
+
+            limpiarSelect(
+                ciudad,
+                "Seleccione una Ciudad"
+            );
+
+            datos.ciudades.forEach(function (item) {
+
+                ciudad.add(
+                    new Option(item.nombre, item.id)
+                );
+
+            });
+
+            ciudad.disabled = false;
+
+        } catch (error) {
+
+            if (
+                error.name === "AbortError" ||
+                controlador.signal.aborted
+            ) {
+                return;
+            }
+
+            limpiarSelect(
+                ciudad,
+                "No fue posible cargar las ciudades"
+            );
+
+            ciudad.disabled = true;
+
+        }
+
+    }
+
+    async function cargarSectores() {
+
+        cancelarSectores();
+
+        limpiarSelect(
+            sector,
+            "Seleccione un Sector"
+        );
+
+        sector.disabled = true;
+
+        const ciudadId = ciudad.value;
+
+        if (!ciudadId) {
+            return;
+        }
+
+        const controlador = new AbortController();
+
+        controladorSectores = controlador;
+
+        limpiarSelect(sector, "Cargando sectores...");
+
+        try {
+
+            const respuesta = await fetch(
+                construirUrl(urlSectores, ciudadId),
+                {
+                    signal: controlador.signal,
+                    credentials: "same-origin",
+                    headers: {
+                        "Accept": "application/json"
+                    }
+                }
+            );
+
+            if (!respuesta.ok) {
+                throw new Error("Error al consultar sectores");
+            }
+
+            const datos = await respuesta.json();
+
+            if (
+                controlador.signal.aborted ||
+                ciudad.value !== ciudadId
+            ) {
+                return;
+            }
+
+            limpiarSelect(
+                sector,
+                "Seleccione un Sector"
+            );
+
+            datos.sectores.forEach(function (item) {
+
+                sector.add(
+                    new Option(
+                        item.codigo_sector + " - " + item.nombre,
+                        item.id
+                    )
+                );
+
+            });
+
+            sector.disabled = false;
+
+        } catch (error) {
+
+            if (
+                error.name === "AbortError" ||
+                controlador.signal.aborted
+            ) {
+                return;
+            }
+
+            limpiarSelect(
+                sector,
+                "No fue posible cargar los sectores"
+            );
+
+            sector.disabled = true;
+
+        }
+
+    }
+
+    estado.addEventListener(
+        "change",
+        cargarCiudades
+    );
+
+    ciudad.addEventListener(
+        "change",
+        cargarSectores
+    );
+
+    // Conservar las opciones generadas por Django
+    // cuando el formulario contiene errores.
+
+    ciudad.disabled = !estado.value;
+    sector.disabled = !ciudad.value;
+
+});
+</script>
+
+{% endif %}
+
+{% endblock %}

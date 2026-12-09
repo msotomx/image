@@ -1,0 +1,102 @@
+{% extends "web/base.html" %}
+
+{% block title %}Documento INE | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="mb-3">
+
+        {% if sector.ine %}
+            Sustituir documento INE
+        {% else %}
+            Registrar documento INE
+        {% endif %}
+
+    </h3>
+
+    <p class="text-muted">
+        {{ sector.codigo_sector }} — {{ sector.nombre }}
+    </p>
+
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <div class="alert alert-info">
+
+                Este documento es privado y únicamente
+                puede ser consultado por administradores
+                autorizados.
+
+            </div>
+
+            {% if sector.ine %}
+
+                <div class="alert alert-warning">
+
+                    El nuevo documento sustituirá al
+                    documento registrado actualmente.
+
+                </div>
+
+            {% endif %}
+
+            <form method="post"
+                  enctype="multipart/form-data">
+
+                {% csrf_token %}
+
+                {% for error in form.non_field_errors %}
+
+                    <div class="alert alert-danger">
+                        {{ error }}
+                    </div>
+
+                {% endfor %}
+
+                <div class="mb-4">
+
+                    <label for="{{ form.ine.id_for_label }}"
+                           class="form-label">
+
+                        {{ form.ine.label }}
+
+                    </label>
+
+                    {{ form.ine }}
+
+                    <div class="form-text">
+                        {{ form.ine.help_text }}
+                    </div>
+
+                    {% for error in form.ine.errors %}
+
+                        <div class="text-danger mt-1">
+                            {{ error }}
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <button type="submit"
+                        class="btn btn-primary">
+                    Guardar documento
+                </button>
+
+                <a href="{% url 'web:sector_detalle' sector.pk %}"
+                   class="btn btn-outline-secondary">
+                    Cancelar
+                </a>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

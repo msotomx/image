@@ -1,0 +1,141 @@
+{% if conciliacion %}
+
+    {% if conciliacion.conciliado %}
+
+        <div class="border rounded px-3 py-2 mb-3">
+
+            <div class="text-success fw-semibold small">
+
+                &#10003; Conciliación de créditos correcta.
+
+            </div>
+
+            <div class="text-muted small">
+
+                {{ conciliacion.pagos_conciliados }}
+                de
+                {{ conciliacion.total_pagos }}
+                pagos conciliados.
+
+                Sin incidencias contables ni históricas
+                detectadas.
+
+            </div>
+
+            <div class="text-muted small">
+
+                Validación actual de los registros,
+                independiente del periodo seleccionado.
+
+            </div>
+
+        </div>
+
+    {% else %}
+
+        <div class="alert alert-warning mb-3">
+
+            <div class="fw-semibold mb-2">
+
+                Se detectaron incidencias en los créditos.
+
+            </div>
+
+            <div class="small mb-2">
+
+                Pagos conciliados:
+                {{ conciliacion.pagos_conciliados }}
+                de
+                {{ conciliacion.total_pagos }}.
+
+                <br>
+
+                Paquetes con incidencias:
+                {{ conciliacion.paquetes_con_incidencias }}.
+
+            </div>
+
+            {% if conciliacion.incidencias_contables %}
+
+                <div class="fw-semibold small mt-3 mb-1">
+
+                    Incidencias contables
+
+                </div>
+
+                <ul class="small mb-2">
+
+                    {% for incidencia in conciliacion.incidencias_contables %}
+
+                        <li>
+
+                            {{ incidencia.codigo }} —
+
+                            {{ incidencia.descripcion }}:
+
+                            <strong>
+                                {{ incidencia.cantidad }}
+                            </strong>
+
+                        </li>
+
+                    {% endfor %}
+
+                </ul>
+
+            {% endif %}
+
+
+            {% if conciliacion.incidencias_historicas %}
+
+                <div class="fw-semibold small mt-3 mb-1">
+
+                    Incidencias históricas
+
+                </div>
+
+                <ul class="small mb-2">
+
+                    {% for incidencia in conciliacion.incidencias_historicas %}
+
+                        <li>
+
+                            {{ incidencia.codigo }} —
+
+                            {{ incidencia.descripcion }}:
+
+                            <strong>
+                                {{ incidencia.cantidad }}
+                            </strong>
+
+                        </li>
+
+                    {% endfor %}
+
+                </ul>
+
+            {% endif %}
+
+
+            <div class="small mt-3">
+
+                Los balances requieren revisión.
+
+                No se realizaron modificaciones
+                automáticas de los créditos.
+
+            </div>
+
+            <div class="small mt-2">
+
+                La conciliación corresponde al estado
+                actual de los registros y es independiente
+                del periodo seleccionado.
+
+            </div>
+
+        </div>
+
+    {% endif %}
+
+{% endif %}

@@ -1,16 +1,30 @@
 import uuid
 import random
+import logging
 from pathlib import Path
 from types import SimpleNamespace
+from datetime import timedelta
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
 from web.models import Fondo, PaqueteImagen, Imagen
+from web.models import IntentoProcesamiento
+
 from web.services.creditos import reservar_creditos
 from web.services.image_processor import generar_variantes
+from web.services.lease_procesamiento import HeartbeatProcesamiento
+from web.services.incidencias import (
+    puede_reintentar_procesamiento,
+    registrar_inicio_intento,
+    registrar_intento_exitoso,
+    registrar_intento_fallido,
+)
+
+logger = logging.getLogger(__name__)
 
 def recibir_imagen(
     unidad_venta_id: int,
@@ -117,6 +131,8 @@ def procesar_variantes(codigo_proceso: str) -> list[Imagen]:
     No consume créditos.
     """
 
+    token_procesamiento = uuid.uuid4()
+
     # FASE 1: Reclamar la operación con una transacción corta.
     with transaction.atomic():
         paquetes = list(
@@ -133,6 +149,32 @@ def procesar_variantes(codigo_proceso: str) -> list[Imagen]:
         if len(paquetes) not in (1, 2):
             raise ValueError(
                 "La operación debe tener uno o dos paquetes."
+            )
+
+        if any(
+            paquete.codigo_proceso != codigo_proceso
+            for paquete in paquetes
+        ):
+            raise ValueError(
+                "Código de proceso inconsistente."
+            )
+
+        if len({
+            paquete.unidad_venta_id
+            for paquete in paquetes
+        }) != 1:
+            raise ValueError(
+                "Los paquetes pertenecen a diferentes "
+                "Unidades de Venta."
+            )
+
+        if len({
+            paquete.imagen_original.name
+            for paquete in paquetes
+        }) != 1:
+            raise ValueError(
+                "Los paquetes tienen diferentes "
+                "fotografías originales."
             )
 
         # Idempotencia: operación terminada anteriormente.
@@ -162,39 +204,175 @@ def procesar_variantes(codigo_proceso: str) -> list[Imagen]:
                 "procesadas están incompletas."
             )
 
-        # Otra solicitud ya reclamó esta operación.
-        if any(
-            paquete.estado
-            == PaqueteImagen.EstadoPaquete.PROCESANDO
-            for paquete in paquetes
-        ):
-            raise ValueError(
-                "La operación ya está en procesamiento."
-            )
 
-        if not all(
-            paquete.estado == PaqueteImagen.EstadoPaquete.RECIBIDO
+        ahora = timezone.now()
+
+        operacion_recibida = all(
+            paquete.estado
+            == PaqueteImagen.EstadoPaquete.RECIBIDO
             and paquete.estado_credito
             == PaqueteImagen.EstadoCredito.RESERVADO
             for paquete in paquetes
+        )
+
+        operacion_vencida = all(
+            paquete.estado
+            == PaqueteImagen.EstadoPaquete.PROCESANDO
+            and paquete.estado_credito
+            == PaqueteImagen.EstadoCredito.RESERVADO
+            and paquete.token_procesamiento is not None
+            and paquete.lease_procesamiento_hasta is not None
+            and paquete.lease_procesamiento_hasta <= ahora
+            for paquete in paquetes
+        )
+
+        if operacion_vencida:
+            tokens = {
+                paquete.token_procesamiento
+                for paquete in paquetes
+            }
+
+            if len(tokens) != 1:
+                raise ValueError(
+                    "La operación tiene tokens inconsistentes."
+                )
+
+            token_anterior = paquetes[0].token_procesamiento
+
+            intento_anterior = (
+                IntentoProcesamiento.objects
+                .select_for_update()
+                .filter(
+                    codigo_proceso=codigo_proceso,
+                    token_procesamiento=token_anterior,
+                    estado=(
+                        IntentoProcesamiento.Estado.EN_PROCESO
+                    ),
+                )
+                .first()
+            )
+
+            suspender = False
+
+            if intento_anterior is not None:
+                suspender = registrar_intento_fallido(
+                    codigo_proceso,
+                    token_anterior,
+                    "LeaseVencido",
+                    (
+                        "El procesamiento no finalizó "
+                        "antes del vencimiento del lease."
+                    ),
+                    estado=(
+                        IntentoProcesamiento.Estado.INTERRUMPIDO
+                    ),
+                    ahora=ahora,
+                )
+
+            elif IntentoProcesamiento.objects.filter(
+                codigo_proceso=codigo_proceso,
+            ).exists():
+                raise ValueError(
+                    "El historial de procesamiento "
+                    "no coincide con el token vigente."
+                )
+
+            # Si no existe historial, corresponde a una
+            # operación anterior a esta implementación.
+            # No generamos intentos históricos ficticios.
+
+            estado_destino = (
+                PaqueteImagen.EstadoPaquete.ERROR
+                if suspender
+                else PaqueteImagen.EstadoPaquete.RECIBIDO
+            )
+
+            PaqueteImagen.objects.filter(
+                pk__in=[p.pk for p in paquetes],
+            ).update(
+                estado=estado_destino,
+                fecha_fin_proceso=None,
+                token_procesamiento=None,
+                lease_procesamiento_hasta=None,
+            )
+
+            logger.warning(
+                "Operación recuperada por lease vencido. "
+                "Proceso=%s Token=%s Estado=%s",
+                codigo_proceso,
+                token_anterior,
+                estado_destino,
+            )
+
+            return []
+
+        elif not operacion_recibida:
+            if any(
+                paquete.estado
+                == PaqueteImagen.EstadoPaquete.PROCESANDO
+                for paquete in paquetes
+            ):
+                raise ValueError(
+                    "La operación ya está en procesamiento."
+                )
+
+            raise ValueError(
+                "La operación no está disponible "
+                "para procesamiento."
+            )
+
+        if any(
+            paquete.token_procesamiento is not None
+            or paquete.lease_procesamiento_hasta is not None
+            for paquete in paquetes
         ):
             raise ValueError(
-                "La operación no está disponible para procesamiento."
+                "La operación conserva un token "
+                "o lease inconsistente."
             )
+
+        if not puede_reintentar_procesamiento(
+            codigo_proceso,
+            ahora=ahora,
+        ):
+            return []
+
+        lease_hasta = ahora + timedelta(
+            seconds=min(
+                settings.IMAGEN_LEASE_SEGUNDOS,
+                settings.IMAGEN_PROCESAMIENTO_MAX_SEGUNDOS,
+            )
+        )
 
         PaqueteImagen.objects.filter(
             pk__in=[p.pk for p in paquetes]
         ).update(
             estado=PaqueteImagen.EstadoPaquete.PROCESANDO,
-            fecha_inicio_proceso=timezone.now(),
+            fecha_inicio_proceso=ahora,
             fecha_fin_proceso=None,
+            token_procesamiento=token_procesamiento,
+            lease_procesamiento_hasta=lease_hasta,
         )
-    
+
+        registrar_inicio_intento(
+            codigo_proceso,
+            token_procesamiento,
+            ahora=ahora,
+        )
+
     # FASE 2: Procesamiento fuera de la transacción.
     archivos_guardados = []
 
+    heartbeat = HeartbeatProcesamiento(
+        codigo_proceso=codigo_proceso,
+        token_procesamiento=token_procesamiento,
+    )
+
     try:
+        heartbeat.iniciar()
+
         cantidad = len(paquetes) * 3
+
         fondos = seleccionar_fondos(cantidad)
 
         with paquetes[0].imagen_original.open("rb") as archivo:
@@ -211,14 +389,50 @@ def procesar_variantes(codigo_proceso: str) -> list[Imagen]:
             fondos_bytes,
         )
 
+        if heartbeat.propiedad_perdida:
+            raise ValueError(
+                "Se perdió la propiedad de la operación "
+                "durante el procesamiento de imágenes."
+            )
+
         if len(variantes) != cantidad:
             raise ValueError(
                 "El procesador devolvió una cantidad "
                 "incorrecta de variantes."
             )
 
+
         # FASE 3: Guardar resultados y finalizar.
         with transaction.atomic():
+
+            paquetes_actuales = list(
+                PaqueteImagen.objects.select_for_update()
+                .filter(codigo_proceso=codigo_proceso)
+                .order_by("pk")
+            )
+
+            ahora = timezone.now()
+
+            if (
+                [p.pk for p in paquetes_actuales]
+                != [p.pk for p in paquetes]
+                or not all(
+                    paquete.estado
+                    == PaqueteImagen.EstadoPaquete.PROCESANDO
+                    and paquete.estado_credito
+                    == PaqueteImagen.EstadoCredito.RESERVADO
+                    and paquete.token_procesamiento
+                    == token_procesamiento
+                    and paquete.lease_procesamiento_hasta is not None
+                    and paquete.lease_procesamiento_hasta > ahora
+                    for paquete in paquetes_actuales
+                )
+            ):
+                raise ValueError(
+                    "Se perdió la propiedad de la operación "
+                    "de procesamiento."
+                )
+
             imagenes = []
 
             for indice, (fondo, variante) in enumerate(
@@ -236,7 +450,7 @@ def procesar_variantes(codigo_proceso: str) -> list[Imagen]:
                 )
 
                 imagen.imagen_procesada.save(
-                    f"{codigo_proceso}_{indice + 1:02d}.png",
+                    f"{token_procesamiento.hex}_{indice + 1:02d}.png",
                     ContentFile(variante),
                     save=False,
                 )
@@ -249,34 +463,130 @@ def procesar_variantes(codigo_proceso: str) -> list[Imagen]:
                     Imagen.EstadoProceso.PROCESADA
                 )
                 imagen.save()
-
                 imagenes.append(imagen)
 
+            ahora = timezone.now()
+
+            # Confirmar que el lease sigue vigente
+            # después de almacenar todas las variantes.
+            if any(
+                paquete.lease_procesamiento_hasta is None
+                or paquete.lease_procesamiento_hasta <= ahora
+                for paquete in paquetes_actuales
+            ):
+                raise ValueError(
+                    "El lease venció durante el "
+                    "almacenamiento de las fotografías."
+                )
+
+            registrar_intento_exitoso(
+                codigo_proceso,
+                token_procesamiento,
+                ahora=ahora,
+            )
+
             PaqueteImagen.objects.filter(
-                pk__in=[p.pk for p in paquetes]
+                pk__in=[p.pk for p in paquetes],
+                token_procesamiento=token_procesamiento,
             ).update(
                 estado=PaqueteImagen.EstadoPaquete.LISTO,
-                fecha_fin_proceso=timezone.now(),
+                fecha_fin_proceso=ahora,
+                token_procesamiento=None,
+                lease_procesamiento_hasta=None,
             )
 
         return imagenes
 
-    except Exception:
-        # Los archivos físicos no participan en el rollback SQL.
+    except Exception as exc:
+        heartbeat.detener()
+
+        # Los archivos físicos no participan
+        # en el rollback SQL.
         storage = Imagen._meta.get_field(
             "imagen_procesada"
         ).storage
 
         for nombre in archivos_guardados:
-            storage.delete(nombre)
+            try:
+                storage.delete(nombre)
 
-        # Permitir reintento después de un error.
+            except Exception:
+                logger.exception(
+                    "No fue posible eliminar el archivo %s",
+                    nombre,
+                )
+
         with transaction.atomic():
-            PaqueteImagen.objects.filter(
-                pk__in=[paquete.pk for paquete in paquetes],
-                estado=PaqueteImagen.EstadoPaquete.PROCESANDO,
-            ).update(
-                estado=PaqueteImagen.EstadoPaquete.RECIBIDO
+            paquetes_actuales = list(
+                PaqueteImagen.objects.select_for_update()
+                .filter(codigo_proceso=codigo_proceso)
+                .order_by("pk")
             )
 
+            ahora = timezone.now()
+
+            conserva_propiedad = (
+                [p.pk for p in paquetes_actuales]
+                == [p.pk for p in paquetes]
+                and all(
+                    paquete.estado
+                    == PaqueteImagen.EstadoPaquete.PROCESANDO
+                    and paquete.estado_credito
+                    == PaqueteImagen.EstadoCredito.RESERVADO
+                    and paquete.token_procesamiento
+                    == token_procesamiento
+                    and paquete.lease_procesamiento_hasta
+                    is not None
+                    and paquete.lease_procesamiento_hasta
+                    > ahora
+                    for paquete in paquetes_actuales
+                )
+            )
+
+            if conserva_propiedad:
+                suspender = registrar_intento_fallido(
+                    codigo_proceso,
+                    token_procesamiento,
+                    tipo_error=type(exc).__name__,
+                    mensaje_error=(
+                        "No fue posible completar "
+                        "el procesamiento de la fotografía."
+                    ),
+                    ahora=ahora,
+                )
+
+                estado_destino = (
+                    PaqueteImagen.EstadoPaquete.ERROR
+                    if suspender
+                    else PaqueteImagen.EstadoPaquete.RECIBIDO
+                )
+
+                PaqueteImagen.objects.filter(
+                    pk__in=[p.pk for p in paquetes_actuales],
+                    token_procesamiento=token_procesamiento,
+                ).update(
+                    estado=estado_destino,
+                    fecha_fin_proceso=None,
+                    token_procesamiento=None,
+                    lease_procesamiento_hasta=None,
+                )
+
+                logger.warning(
+                    "Intento fallido. Proceso=%s Estado=%s",
+                    codigo_proceso,
+                    estado_destino,
+                )
+
+            else:
+                logger.warning(
+                    "No se modificó la operación porque "
+                    "el intento perdió su propiedad. "
+                    "Proceso=%s Token=%s",
+                    codigo_proceso,
+                    token_procesamiento,
+                )
+
         raise
+
+    finally:
+        heartbeat.detener()

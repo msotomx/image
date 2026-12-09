@@ -1,184 +1,503 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>IMAGE ENGINE | Detalle de entrega</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f5f6f8;
-            margin: 30px;
-            color: #212529;
-        }
-        .contenedor {
-            max-width: 900px;
-            margin: auto;
-        }
-        .detalle {
-            background: white;
-            border: 1px solid #ddd;
-            border-radius: 6px;
-            padding: 24px;
-        }
-        dt {
-            font-weight: bold;
-            margin-top: 16px;
-        }
-        dd {
-            margin: 5px 0 0;
-            overflow-wrap: anywhere;
-        }
-        .aviso {
-            background: #fff3cd;
-            padding: 14px;
-            margin-bottom: 20px;
-        }
-    </style>
-</head>
-<body>
-<div class="contenedor">
+{% extends "web/base.html" %}
 
-    <h2>IMAGE ENGINE — Detalle de entrega</h2>
+{% block title %}Detalle de entrega | IMAGE ENGINE{% endblock %}
 
-    <div class="aviso">
-        Consulta administrativa de solo lectura.
-        No se realizan reenvíos automáticos.
+{% block content %}
+
+<div class="container-fluid mt-4">
+
+    <!-- ENCABEZADO -->
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <h3 class="mb-0">
+            Detalle de entrega #{{ intento.pk }}
+        </h3>
+
+        <div class="d-flex flex-wrap gap-2">
+
+            <a href="{% url 'web:inicio' %}"
+               class="btn btn-outline-secondary">
+                Regresar al inicio
+            </a>
+
+            <a href="{% url 'web:entregas_pendientes_revision' %}"
+               class="btn btn-outline-primary">
+                Volver a pendientes
+            </a>
+
+            {% if intento.canal == "WHATSAPP" %}
+
+                <a href="{% url 'web:entrega_whatsapp_detalle' intento.pk %}"
+                   class="btn btn-outline-primary">
+                    Detalle WhatsApp
+                </a>
+
+            {% endif %}
+
+        </div>
+
     </div>
 
-    <div class="detalle">
-        <dl>
-            <dt>ID del intento</dt>
-            <dd>{{ intento.pk }}</dd>
+    <!-- AVISO ADMINISTRATIVO -->
 
-            <dt>Código de operación</dt>
-            <dd>{{ intento.codigo_proceso }}</dd>
+    <div class="alert alert-warning" role="alert">
 
-            <dt>Canal</dt>
-            <dd>{{ intento.get_canal_display }}</dd>
+        {% if puede_revisar %}
 
-            <dt>Destinatario</dt>
-            <dd>{{ intento.destinatario }}</dd>
+            Consulta administrativa y registro de revisión.
 
-            <dt>Estado</dt>
-            <dd>{{ intento.get_estado_display }}</dd>
+        {% else %}
 
-            <dt>Clave de idempotencia</dt>
-            <dd>{{ intento.clave_idempotencia }}</dd>
+            Consulta administrativa de solo lectura.
 
-            <dt>Fecha de creación</dt>
-            <dd>{{ intento.fecha_creacion|date:"d/m/Y H:i:s" }}</dd>
+        {% endif %}
 
-            <dt>Inicio del envío</dt>
-            <dd>
-                {% if intento.fecha_inicio_envio %}
-                    {{ intento.fecha_inicio_envio|date:"d/m/Y H:i:s" }}
-                {% else %}
-                    Sin registro
-                {% endif %}
-            </dd>
+        <strong>No se realizan reenvíos automáticos.</strong>
 
-            <dt>Fecha de envío</dt>
-            <dd>
-                {% if intento.fecha_envio %}
-                    {{ intento.fecha_envio|date:"d/m/Y H:i:s" }}
-                {% else %}
-                    Sin confirmar
-                {% endif %}
-            </dd>
-
-            <dt>Mensaje de error</dt>
-            <dd>{{ intento.mensaje_error|default:"Sin errores registrados" }}</dd>
-
-            <dt>Autorizado por</dt>
-            <dd>
-                {% if intento.autorizado_por %}
-                    {{ intento.autorizado_por }}
-                {% else %}
-                    Sin autorización
-                {% endif %}
-            </dd>
-
-            <dt>Fecha de autorización</dt>
-            <dd>
-                {% if intento.fecha_autorizacion %}
-                    {{ intento.fecha_autorizacion|date:"d/m/Y H:i:s" }}
-                {% else %}
-                    Sin registro
-                {% endif %}
-            </dd>
-
-            <dt>Motivo de autorización</dt>
-            <dd>{{ intento.motivo_autorizacion|default:"Sin registro" }}</dd>
-            <dt>Resultado de revisión administrativa</dt>
-            <dd>
-                {% if intento.fecha_revision %}
-                    {{ intento.get_resultado_revision_display }}
-                {% else %}
-                    Pendiente de revisión
-                {% endif %}
-            </dd>
-
-            <dt>Revisado por</dt>
-            <dd>
-                {% if intento.revisado_por %}
-                    {{ intento.revisado_por }}
-                {% else %}
-                    Sin revisión
-                {% endif %}
-            </dd>
-
-            <dt>Fecha de revisión</dt>
-            <dd>
-                {% if intento.fecha_revision %}
-                    {{ intento.fecha_revision|date:"d/m/Y H:i:s" }}
-                {% else %}
-                    Sin registro
-                {% endif %}
-            </dd>
-
-            <dt>Observaciones de revisión</dt>
-            <dd>
-                {{ intento.observaciones_revision|default:"Sin observaciones" }}
-            </dd>
-
-        </dl>
     </div>
+
+    <!-- INFORMACIÓN GENERAL -->
+
+    <div class="card mb-4">
+
+        <div class="card-header fw-bold">
+            Información general de la entrega
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-md-3">ID del intento</dt>
+                <dd class="col-md-9">
+                    {{ intento.pk }}
+                </dd>
+
+                <dt class="col-md-3">Código de operación</dt>
+                <dd class="col-md-9 text-break">
+                    {{ intento.codigo_proceso }}
+                </dd>
+
+                <dt class="col-md-3">Canal</dt>
+                <dd class="col-md-9">
+
+                    {% if intento.canal == "WHATSAPP" %}
+
+                        <span class="badge bg-success">
+                            {{ intento.get_canal_display }}
+                        </span>
+
+                    {% elif intento.canal == "EMAIL" %}
+
+                        <span class="badge bg-primary">
+                            {{ intento.get_canal_display }}
+                        </span>
+
+                    {% else %}
+
+                        {{ intento.get_canal_display }}
+
+                    {% endif %}
+
+                </dd>
+
+                <dt class="col-md-3">Destinatario</dt>
+                <dd class="col-md-9 text-break">
+                    {{ intento.destinatario }}
+                </dd>
+
+                <dt class="col-md-3">Estado</dt>
+                <dd class="col-md-9">
+
+                    {% if intento.estado == "ENVIADO" %}
+
+                        <span class="badge bg-success">
+                            {{ intento.get_estado_display }}
+                        </span>
+
+                    {% elif intento.estado == "ERROR" %}
+
+                        <span class="badge bg-danger">
+                            {{ intento.get_estado_display }}
+                        </span>
+
+                    {% elif intento.estado == "ENVIANDO" %}
+
+                        <span class="badge bg-warning text-dark">
+                            {{ intento.get_estado_display }}
+                        </span>
+
+                    {% else %}
+
+                        <span class="badge bg-secondary">
+                            {{ intento.get_estado_display }}
+                        </span>
+
+                    {% endif %}
+
+                </dd>
+
+                <dt class="col-md-3">Clave de idempotencia</dt>
+                <dd class="col-md-9 text-break">
+                    {{ intento.clave_idempotencia }}
+                </dd>
+
+                <dt class="col-md-3">Fecha de creación</dt>
+                <dd class="col-md-9">
+                    {{ intento.fecha_creacion|date:"d/m/Y H:i:s" }}
+                </dd>
+
+                <dt class="col-md-3">Inicio del envío</dt>
+                <dd class="col-md-9">
+
+                    {% if intento.fecha_inicio_envio %}
+
+                        {{ intento.fecha_inicio_envio|date:"d/m/Y H:i:s" }}
+
+                    {% else %}
+
+                        <span class="text-muted">
+                            Sin registro
+                        </span>
+
+                    {% endif %}
+
+                </dd>
+
+                <dt class="col-md-3">Fecha de envío</dt>
+                <dd class="col-md-9">
+
+                    {% if intento.fecha_envio %}
+
+                        {{ intento.fecha_envio|date:"d/m/Y H:i:s" }}
+
+                    {% else %}
+
+                        <span class="text-muted">
+                            Sin confirmar
+                        </span>
+
+                    {% endif %}
+
+                </dd>
+
+            </dl>
+
+            {% if intento.mensaje_error %}
+
+                <div class="alert alert-danger mt-3 mb-0">
+
+                    <strong>Mensaje de error:</strong>
+
+                    <div class="text-break">
+                        {{ intento.mensaje_error|linebreaksbr }}
+                    </div>
+
+                </div>
+
+            {% else %}
+
+                <div class="text-muted small mt-3">
+                    Sin errores registrados.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- AUTORIZACIÓN Y REVISIÓN -->
+
+    <div class="row g-3 mb-4">
+
+        <!-- AUTORIZACIÓN DEL INTENTO -->
+
+        <div class="col-12 col-lg-6">
+
+            <div class="card h-100">
+
+                <div class="card-header fw-bold">
+                    Autorización del intento
+                </div>
+
+                <div class="card-body">
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-md-5">Autorizado por</dt>
+                        <dd class="col-md-7 text-break">
+
+                            {% if intento.autorizado_por %}
+
+                                {{ intento.autorizado_por }}
+
+                            {% else %}
+
+                                <span class="text-muted">
+                                    Sin autorización
+                                </span>
+
+                            {% endif %}
+
+                        </dd>
+
+                        <dt class="col-md-5">
+                            Fecha de autorización
+                        </dt>
+
+                        <dd class="col-md-7">
+
+                            {% if intento.fecha_autorizacion %}
+
+                                {{ intento.fecha_autorizacion|date:"d/m/Y H:i:s" }}
+
+                            {% else %}
+
+                                <span class="text-muted">
+                                    Sin registro
+                                </span>
+
+                            {% endif %}
+
+                        </dd>
+
+                        <dt class="col-12 mt-2">
+                            Motivo de autorización
+                        </dt>
+
+                        <dd class="col-12 text-break">
+
+                            {{ intento.motivo_autorizacion|default:"Sin registro"|linebreaksbr }}
+
+                        </dd>
+
+                    </dl>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- REVISIÓN ADMINISTRATIVA -->
+
+        <div class="col-12 col-lg-6">
+
+            <div class="card h-100">
+
+                <div class="card-header fw-bold">
+                    Revisión administrativa
+                </div>
+
+                <div class="card-body">
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-md-5">Resultado</dt>
+
+                        <dd class="col-md-7">
+
+                            {% if intento.fecha_revision %}
+
+                                {% if intento.resultado_revision == "CONFIRMADA" %}
+
+                                    <span class="badge bg-success">
+                                        {{ intento.get_resultado_revision_display }}
+                                    </span>
+
+                                {% elif intento.resultado_revision == "NO_REALIZADA" %}
+
+                                    <span class="badge bg-danger">
+                                        {{ intento.get_resultado_revision_display }}
+                                    </span>
+
+                                {% elif intento.resultado_revision == "INCIERTA" %}
+
+                                    <span class="badge bg-warning text-dark">
+                                        {{ intento.get_resultado_revision_display }}
+                                    </span>
+
+                                {% else %}
+
+                                    {{ intento.get_resultado_revision_display }}
+
+                                {% endif %}
+
+                            {% else %}
+
+                                <span class="badge bg-secondary">
+                                    Sin revisión registrada
+                                </span>
+
+                            {% endif %}
+
+                        </dd>
+
+                        <dt class="col-md-5">Revisado por</dt>
+                        <dd class="col-md-7 text-break">
+
+                            {% if intento.revisado_por %}
+
+                                {{ intento.revisado_por }}
+
+                            {% else %}
+
+                                <span class="text-muted">
+                                    Sin revisión
+                                </span>
+
+                            {% endif %}
+
+                        </dd>
+
+                        <dt class="col-md-5">Fecha de revisión</dt>
+                        <dd class="col-md-7">
+
+                            {% if intento.fecha_revision %}
+
+                                {{ intento.fecha_revision|date:"d/m/Y H:i:s" }}
+
+                            {% else %}
+
+                                <span class="text-muted">
+                                    Sin registro
+                                </span>
+
+                            {% endif %}
+
+                        </dd>
+
+                        <dt class="col-12 mt-2">
+                            Observaciones de revisión
+                        </dt>
+
+                        <dd class="col-12 text-break">
+
+                            {{ intento.observaciones_revision|default:"Sin observaciones"|linebreaksbr }}
+
+                        </dd>
+
+                    </dl>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- FORMULARIO DE REVISIÓN -->
 
     {% if puede_revisar %}
-        <div class="detalle" style="margin-top: 20px;">
-            <h3>Registrar revisión administrativa</h3>
 
-            <form method="post">
-                {% csrf_token %}
+        <div class="card border-warning mb-4">
 
-                {{ formulario.non_field_errors }}
+            <div class="card-header fw-bold bg-warning-subtle">
+                Registrar revisión administrativa
+            </div>
 
-                <p>
-                    {{ formulario.resultado.label_tag }}
-                    {{ formulario.resultado }}
-                    {{ formulario.resultado.errors }}
-                </p>
+            <div class="card-body">
 
-                <p>
-                    {{ formulario.observaciones.label_tag }}
-                    {{ formulario.observaciones }}
-                    {{ formulario.observaciones.errors }}
-                </p>
+                <div class="alert alert-info">
 
-                <button type="submit">
-                    Registrar revisión
-                </button>
-            </form>
+                    El registro de esta revisión documenta
+                    el resultado de la investigación administrativa.
+
+                    No ejecuta un nuevo envío ni modifica
+                    automáticamente el estado de la entrega.
+
+                </div>
+
+                <form method="post">
+
+                    {% csrf_token %}
+
+                    {% if formulario.non_field_errors %}
+
+                        <div class="alert alert-danger">
+
+                            {% for error in formulario.non_field_errors %}
+
+                                <div>{{ error }}</div>
+
+                            {% endfor %}
+
+                        </div>
+
+                    {% endif %}
+
+                    <div class="mb-3">
+
+                        <label for="{{ formulario.resultado.id_for_label }}"
+                               class="form-label fw-bold">
+
+                            {{ formulario.resultado.label }}
+
+                        </label>
+
+                        {{ formulario.resultado }}
+
+                        {% for error in formulario.resultado.errors %}
+
+                            <div class="text-danger small mt-1">
+                                {{ error }}
+                            </div>
+
+                        {% endfor %}
+
+                    </div>
+
+                    <div class="mb-3">
+
+                        <label for="{{ formulario.observaciones.id_for_label }}"
+                               class="form-label fw-bold">
+
+                            {{ formulario.observaciones.label }}
+
+                        </label>
+
+                        {{ formulario.observaciones }}
+
+                        {% for error in formulario.observaciones.errors %}
+
+                            <div class="text-danger small mt-1">
+                                {{ error }}
+                            </div>
+
+                        {% endfor %}
+
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2">
+
+                        <button type="submit"
+                                class="btn btn-primary">
+
+                            Registrar revisión
+
+                        </button>
+
+                        <a href="{% url 'web:entregas_pendientes_revision' %}"
+                           class="btn btn-outline-secondary">
+
+                            Cancelar
+
+                        </a>
+
+                    </div>
+
+                </form>
+
+            </div>
+
         </div>
+
     {% endif %}
 
-    <p>
-        <a href="{% url 'web:entregas_pendientes_revision' %}">
-            Volver a entregas pendientes
-        </a>
-    </p>
-
 </div>
-</body>
-</html>
+
+{% endblock %}

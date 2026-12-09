@@ -1,0 +1,42 @@
+{% extends "web/catalogos/cuenta_acceso_formulario.html" %}
+
+
+{% block informacion_entidad %}
+
+    <div class="text-muted small">
+        Unidad de Venta
+    </div>
+
+    <h5 class="mb-1">
+        {{ unidad.nombre }}
+    </h5>
+
+    <div class="text-muted">
+
+        {{ unidad.sector.nombre }} |
+        {{ unidad.sector.ciudad }}
+
+    </div>
+
+{% endblock %}
+
+
+{% block informacion_cuenta %}
+
+    La cuenta se creará sin privilegios administrativos
+    y quedará asociada exclusivamente
+    a esta Unidad de Venta.
+
+{% endblock %}
+
+
+{% block boton_cancelar %}
+
+    <a href="{% url 'web:unidad_venta_detalle' unidad.pk %}"
+       class="btn btn-outline-secondary">
+
+        Cancelar
+
+    </a>
+
+{% endblock %}

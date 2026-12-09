@@ -226,6 +226,21 @@ class ImageProcessorTests(SimpleTestCase):
 #*** fin clase
 class CreditosServiceTests(TestCase):
 
+    def preparar_operacion_lista_para_cierre(self, paquetes):
+        """
+        Simula la finalización del procesamiento para las
+        pruebas aisladas de cierre comercial.
+        """
+        PaqueteImagen.objects.filter(
+            pk__in=[paquete.pk for paquete in paquetes],
+        ).update(
+            estado=PaqueteImagen.EstadoPaquete.LISTO,
+            fecha_fin_proceso=timezone.now(),
+        )
+
+        for paquete in paquetes:
+            paquete.refresh_from_db()
+
     def test_sector_sin_creditos_no_puede_procesar(self):
 
         sector_id = 999999
@@ -1261,6 +1276,7 @@ class CreditosServiceTests(TestCase):
             ).count(),
             0,
         )
+        self.preparar_operacion_lista_para_cierre(paquetes)
 
         with self.assertRaisesMessage(
             ValueError,
@@ -1281,7 +1297,7 @@ class CreditosServiceTests(TestCase):
 
         self.assertEqual(
             paquetes[0].estado,
-            PaqueteImagen.EstadoPaquete.RECIBIDO,
+            PaqueteImagen.EstadoPaquete.LISTO,
         )
 
         self.assertEqual(
@@ -1602,6 +1618,7 @@ class CreditosServiceTests(TestCase):
             fondo=fondo_2,
             estado_proceso=Imagen.EstadoProceso.PROCESANDO,
         )
+        self.preparar_operacion_lista_para_cierre(paquetes)
 
         with self.assertRaisesMessage(
             ValueError,
@@ -1630,7 +1647,7 @@ class CreditosServiceTests(TestCase):
 
         self.assertEqual(
             paquetes[0].estado,
-            PaqueteImagen.EstadoPaquete.RECIBIDO,
+            PaqueteImagen.EstadoPaquete.LISTO,
         )
 
         self.assertIsNone(paquetes[0].fecha_cierre)
@@ -1714,7 +1731,7 @@ class CreditosServiceTests(TestCase):
             imagen_procesada="imagenes/procesadas/seleccion_2.jpg",
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
-
+        self.preparar_operacion_lista_para_cierre(paquetes)
         cerrar_operacion(
             codigo_proceso="PROCESO-SELECCION-001",
             imagenes_ids=[imagen_1.id],
@@ -1745,6 +1762,7 @@ class CreditosServiceTests(TestCase):
         )
 
         self.assertIsNotNone(paquetes[0].fecha_cierre)
+    
     def test_cerrar_operacion_consume_un_credito(self):
 
         estado = Estado.objects.create(
@@ -1805,6 +1823,7 @@ class CreditosServiceTests(TestCase):
             ),
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
+        self.preparar_operacion_lista_para_cierre(paquetes)
 
         cerrar_operacion(
             codigo_proceso="PROCESO-CIERRE-DEFINITIVO-001",
@@ -1920,7 +1939,7 @@ class CreditosServiceTests(TestCase):
             imagen_procesada="imagenes/procesadas/liberacion_2.jpg",
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
-
+        self.preparar_operacion_lista_para_cierre(paquetes)
         cerrar_operacion(
             codigo_proceso=codigo_proceso,
             imagenes_ids=[imagen_1.id, imagen_2.id],
@@ -1962,6 +1981,28 @@ class CreditosServiceTests(TestCase):
                 PaqueteImagen.EstadoPaquete.CERRADO,
             )
             self.assertIsNotNone(paquete.fecha_cierre)
+
+        # El crédito consumido no tiene fecha de liberación.
+        self.assertIsNone(
+            paquetes[0].fecha_liberacion_credito
+        )
+
+        # El crédito liberado tiene fecha de liberación.
+        self.assertIsNotNone(
+            paquetes[1].fecha_liberacion_credito
+        )
+
+        # La liberación ocurre en el momento del cierre.
+        self.assertEqual(
+            paquetes[1].fecha_liberacion_credito,
+            paquetes[1].fecha_cierre,
+        )
+
+        # Ambos paquetes tienen la misma fecha de cierre.
+        self.assertEqual(
+            paquetes[0].fecha_cierre,
+            paquetes[1].fecha_cierre,
+        )
 
         self.assertTrue(imagen_1.seleccionada)
         self.assertTrue(imagen_2.seleccionada)
@@ -2049,7 +2090,7 @@ class CreditosServiceTests(TestCase):
                 imagenes_ids.append(imagen.id)
 
         self.assertEqual(len(imagenes_ids), 6)
-
+        self.preparar_operacion_lista_para_cierre(paquetes)
         cerrar_operacion(
             codigo_proceso=codigo_proceso,
             imagenes_ids=imagenes_ids,
@@ -2081,10 +2122,21 @@ class CreditosServiceTests(TestCase):
                 paquete.estado,
                 PaqueteImagen.EstadoPaquete.CERRADO,
             )
-
             self.assertIsNotNone(paquete.fecha_cierre)
 
+            # Un crédito consumido no debe tener
+            # fecha de liberación.
+            self.assertIsNone(
+                paquete.fecha_liberacion_credito
+            )
+
+        self.assertEqual(
+            paquetes[0].fecha_cierre,
+            paquetes[1].fecha_cierre,
+        )
+
         # Las seis imágenes quedaron seleccionadas.
+
         self.assertEqual(
             Imagen.objects.filter(
                 pk__in=imagenes_ids,
@@ -2155,6 +2207,7 @@ class CreditosServiceTests(TestCase):
             ),
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
+        self.preparar_operacion_lista_para_cierre(paquetes)
 
         # Primer cierre: consume un crédito y libera otro.
         cerrar_operacion(
@@ -2167,12 +2220,32 @@ class CreditosServiceTests(TestCase):
         self.assertEqual(pago.creditos_reservados, 0)
 
         fecha_cierre_original = {}
+        fecha_liberacion_original = {}
 
         for paquete in paquetes:
+
             paquete.refresh_from_db()
+
             fecha_cierre_original[paquete.pk] = (
                 paquete.fecha_cierre
             )
+
+            fecha_liberacion_original[paquete.pk] = (
+                paquete.fecha_liberacion_credito
+            )
+
+        self.assertIsNone(
+            paquetes[0].fecha_liberacion_credito
+        )
+
+        self.assertIsNotNone(
+            paquetes[1].fecha_liberacion_credito
+        )
+
+        self.assertEqual(
+            paquetes[1].fecha_liberacion_credito,
+            paquetes[1].fecha_cierre,
+        )
 
         # Segundo cierre: debe rechazarse.
         with self.assertRaisesMessage(
@@ -2212,6 +2285,11 @@ class CreditosServiceTests(TestCase):
                 fecha_cierre_original[paquete.pk],
             )
 
+            self.assertEqual(
+                paquete.fecha_liberacion_credito,
+                fecha_liberacion_original[paquete.pk],
+            )
+        
         self.assertEqual(
             paquetes[0].estado_credito,
             PaqueteImagen.EstadoCredito.CONSUMIDO,
@@ -2287,7 +2365,7 @@ class CreditosServiceTests(TestCase):
             ),
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
-
+        self.preparar_operacion_lista_para_cierre(paquetes)
         # Confirmar el estado inicial.
         pago.refresh_from_db()
 
@@ -2350,7 +2428,7 @@ class CreditosServiceTests(TestCase):
 
             self.assertEqual(
                 paquete.estado,
-                PaqueteImagen.EstadoPaquete.RECIBIDO,
+                PaqueteImagen.EstadoPaquete.LISTO,
             )
 
             self.assertIsNone(paquete.fecha_cierre)
@@ -2446,7 +2524,7 @@ class CreditosServiceTests(TestCase):
             ),
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
-
+        self.preparar_operacion_lista_para_cierre(paquetes)
         # Una imagen seleccionada: consume un crédito.
         cerrar_operacion(
             codigo_proceso=codigo_proceso,
@@ -2565,6 +2643,7 @@ class CreditosServiceTests(TestCase):
 
             imagenes_ids.append(imagen.pk)
 
+        self.preparar_operacion_lista_para_cierre(paquetes)
         with self.assertRaisesMessage(
             ValueError,
             "Un paquete no puede tener más de 3 imágenes seleccionadas.",
@@ -2590,7 +2669,7 @@ class CreditosServiceTests(TestCase):
 
             self.assertEqual(
                 paquete.estado,
-                PaqueteImagen.EstadoPaquete.RECIBIDO,
+                PaqueteImagen.EstadoPaquete.LISTO,
             )
 
             self.assertIsNone(paquete.fecha_cierre)
@@ -2693,6 +2772,7 @@ class CreditosServiceTests(TestCase):
             ),
             estado_proceso=Imagen.EstadoProceso.PROCESADA,
         )
+        self.preparar_operacion_lista_para_cierre(paquetes)
 
         cerrar_operacion(
             codigo_proceso=codigo_proceso,
@@ -2828,6 +2908,7 @@ class CreditosServiceTests(TestCase):
                     estado_proceso=Imagen.EstadoProceso.PROCESADA,
                 )
             )
+        self.preparar_operacion_lista_para_cierre(paquetes)
 
         cerrar_operacion(
             codigo_proceso="PROCESO-DIST-001",
@@ -4323,6 +4404,7 @@ class CreditosServiceTests(TestCase):
             recibir_imagen,
             procesar_variantes,
         )
+        from web.models import IntentoProcesamiento
 
         estado = Estado.objects.create(
             nombre="Chihuahua",
@@ -4423,6 +4505,15 @@ class CreditosServiceTests(TestCase):
                     pk=paquete.pk,
                 ).update(
                     fecha_inicio_proceso=fecha_anterior,
+                )
+
+                IntentoProcesamiento.objects.filter(
+                    codigo_proceso="PROCESO-049",
+                ).update(
+                    fecha_inicio=fecha_anterior,
+                    fecha_fin=fecha_anterior + timezone.timedelta(
+                        seconds=1,
+                    ),
                 )
 
                 # Segundo intento: procesamiento exitoso.
@@ -4650,9 +4741,185 @@ class CreditosServiceTests(TestCase):
             pago.refresh_from_db()
             self.assertEqual(pago.creditos_reservados, 0)
 
+    def test_cancelar_operacion_valida_vencimiento_completo(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.test import override_settings
+
+        ahora = timezone.now()
+
+        estado = Estado.objects.create(
+            nombre="Chihuahua",
+            abreviacion="CHIH",
+        )
+
+        ciudad = Ciudad.objects.create(
+            codigo_ciudad="JUAREZ",
+            estado=estado,
+            nombre="Ciudad Juárez",
+        )
+
+        sector = Sector.objects.create(
+            ciudad=ciudad,
+            codigo_sector="JUAREZ001",
+            nombre="Sector Cancelacion",
+            representante="Representante Prueba",
+            telefono1="6560000000",
+        )
+
+        unidad = UnidadVenta.objects.create(
+            sector=sector,
+            nombre="Unidad Prueba",
+            whatsapp="6560000000",
+        )
+
+        pagos = []
+
+        for numero in (1, 2):
+            pago = Pago.objects.create(
+                codigo_pago=f"PAGO-CANCEL-{numero}",
+                sector=sector,
+                anio=2026,
+                semana=43 + numero,
+                importe_pagado=Decimal("100.00"),
+                paquetes_pagados=1,
+                creditos_reservados=1,
+                precio_unitario=Decimal("100.00"),
+            )
+            pagos.append(pago)
+
+            PaqueteImagen.objects.create(
+                numero_paquete=numero,
+                unidad_venta=unidad,
+                pago=pago,
+                codigo_proceso="PROCESO-CANCEL-DOS-PAGOS",
+                imagen_original="imagenes/originales/prueba.jpg",
+                estado=PaqueteImagen.EstadoPaquete.LISTO,
+                estado_credito=PaqueteImagen.EstadoCredito.RESERVADO,
+            )
+
+        codigo_proceso = "PROCESO-CANCEL-DOS-PAGOS"
+
+        paquetes = PaqueteImagen.objects.filter(
+            codigo_proceso=codigo_proceso,
+        )
+
+        paquetes.filter(numero_paquete=1).update(
+            fecha_fin_proceso=ahora - timedelta(hours=13),
+        )
+
+        with override_settings(
+            HORAS_CONSERVACION_IMAGENES=12,
+        ):
+            # Casos 1 y 2: vencimiento parcial o fecha faltante.
+            for fecha_segundo_paquete in (
+                ahora - timedelta(hours=11),
+                None,
+            ):
+                with self.subTest(
+                    fecha=fecha_segundo_paquete,
+                ):
+                    paquetes.filter(numero_paquete=2).update(
+                        fecha_fin_proceso=fecha_segundo_paquete,
+                    )
+
+                    with self.assertRaisesMessage(
+                        ValueError,
+                        "La operación no ha cumplido el periodo de conservación.",
+                    ):
+                        cancelar_operacion(
+                            codigo_proceso,
+                            validar_vencimiento=True,
+                        )
+
+                    self.assertEqual(
+                        paquetes.filter(
+                            estado=PaqueteImagen.EstadoPaquete.LISTO,
+                            estado_credito=(
+                                PaqueteImagen.EstadoCredito.RESERVADO
+                            ),
+                        ).count(),
+                        2,
+                    )
+
+                    for pago in pagos:
+                        pago.refresh_from_db()
+
+                        self.assertEqual(
+                            pago.creditos_reservados, 1,
+                        )
+
+                        self.assertEqual(
+                            pago.creditos_usados, 0,
+                        )
+
+                    self.assertEqual(
+                        obtener_creditos_disponibles(sector.id),
+                        0,
+                    )
+
+            # Caso 3: todos los paquetes están vencidos.
+            paquetes.filter(numero_paquete=2).update(
+                fecha_fin_proceso=ahora - timedelta(hours=14),
+            )
+
+            cancelar_operacion(
+                codigo_proceso,
+                validar_vencimiento=True,
+            )
+
+            self.assertEqual(
+                paquetes.filter(
+                    estado=PaqueteImagen.EstadoPaquete.CANCELADO,
+                    estado_credito=(
+                        PaqueteImagen.EstadoCredito.LIBERADO
+                    ),
+                ).count(),
+                2,
+            )
+
+            for pago in pagos:
+                pago.refresh_from_db()
+
+                self.assertEqual(pago.creditos_reservados, 0)
+                self.assertEqual(pago.creditos_usados, 0)
+
+            self.assertEqual(
+                obtener_creditos_disponibles(sector.id),
+                2,
+            )
+
+            # Caso 4: comprobar idempotencia.
+            cancelar_operacion(
+                codigo_proceso,
+                validar_vencimiento=True,
+            )
+
+            for pago in pagos:
+                pago.refresh_from_db()
+
+                self.assertEqual(pago.creditos_reservados, 0)
+                self.assertEqual(pago.creditos_usados, 0)
+
+            self.assertEqual(
+                obtener_creditos_disponibles(sector.id),
+                2,
+            )
+
+            self.assertEqual(
+                paquetes.filter(
+                    estado=PaqueteImagen.EstadoPaquete.CANCELADO,
+                    estado_credito=(
+                        PaqueteImagen.EstadoCredito.LIBERADO
+                    ),
+                ).count(),
+                2,
+            )
+
     def test_identificar_operaciones_vencidas(self):
         from datetime import timedelta
         from django.utils import timezone
+        from web.services.limpieza import identificar_operaciones_vencidas
 
         ahora = timezone.now()
 
@@ -4689,42 +4956,452 @@ class CreditosServiceTests(TestCase):
             sector=sector,
             anio=2026,
             semana=44,
-            importe_pagado=Decimal("200.00"),
-            paquetes_pagados=2,
-            creditos_reservados=2,
+            importe_pagado=Decimal("1400.00"),
+            paquetes_pagados=14,
+            creditos_reservados=13,
             precio_unitario=Decimal("100.00"),
         )
 
-        for codigo, fecha in (
-            ("PROCESO-VENCIDO", fecha_vencida),
-            ("PROCESO-VIGENTE", fecha_vigente),
-        ):
+        limite = ahora - timedelta(hours=12)
+
+        listo = PaqueteImagen.EstadoPaquete.LISTO
+        procesando = PaqueteImagen.EstadoPaquete.PROCESANDO
+
+        reservado = PaqueteImagen.EstadoCredito.RESERVADO
+        liberado = PaqueteImagen.EstadoCredito.LIBERADO
+
+        escenarios = (
+            # Operaciones de un paquete.
+            ("PROCESO-VENCIDO", 1, fecha_vencida, listo, reservado),
+            ("PROCESO-VIGENTE", 1, fecha_vigente, listo, reservado),
+
+            # Operación completamente vencida.
+            ("PROCESO-COMPLETO", 1, fecha_vencida, listo, reservado),
+            ("PROCESO-COMPLETO", 2, fecha_vencida, listo, reservado),
+
+            # Operación parcialmente vencida.
+            ("PROCESO-PARCIAL", 1, fecha_vencida, listo, reservado),
+            ("PROCESO-PARCIAL", 2, fecha_vigente, listo, reservado),
+
+            # Operación con fecha faltante.
+            ("PROCESO-SIN-FECHA", 1, fecha_vencida, listo, reservado),
+            ("PROCESO-SIN-FECHA", 2, None, listo, reservado),
+
+            # Operación exactamente en el límite.
+            ("PROCESO-LIMITE", 1, limite, listo, reservado),
+            ("PROCESO-LIMITE", 2, limite, listo, reservado),
+
+            # Operación con un paquete en procesamiento.
+            ("PROCESO-PROCESANDO", 1, fecha_vencida, listo, reservado),
+            ("PROCESO-PROCESANDO", 2, None, procesando, reservado),
+
+            # Operación con un crédito no reservado.
+            ("PROCESO-LIBERADO", 1, fecha_vencida, listo, reservado),
+            ("PROCESO-LIBERADO", 2, fecha_vencida, listo, liberado),
+        )
+
+        for codigo, numero, fecha, estado_paquete, estado_credito in escenarios:
             PaqueteImagen.objects.create(
-                numero_paquete=1,
+                numero_paquete=numero,
                 unidad_venta=unidad,
                 pago=pago,
                 codigo_proceso=codigo,
                 imagen_original="imagenes/originales/prueba.jpg",
-                estado=PaqueteImagen.EstadoPaquete.LISTO,
-                estado_credito=PaqueteImagen.EstadoCredito.RESERVADO,
+                estado=estado_paquete,
+                estado_credito=estado_credito,
                 fecha_fin_proceso=fecha,
             )
 
-        limite = ahora - timedelta(hours=12)
-
         operaciones_vencidas = list(
+            identificar_operaciones_vencidas(limite)
+        )
+
+        self.assertCountEqual(
+            operaciones_vencidas,
+            [
+                "PROCESO-VENCIDO",
+                "PROCESO-COMPLETO",
+                "PROCESO-LIMITE",
+            ],
+        )
+
+        # La identificación no debe modificar los créditos.
+        pago.refresh_from_db()
+
+        self.assertEqual(pago.creditos_reservados, 13)
+        self.assertEqual(pago.creditos_usados, 0)
+
+        # Tampoco debe cancelar ningún paquete.
+        self.assertEqual(
             PaqueteImagen.objects.filter(
-                estado=PaqueteImagen.EstadoPaquete.LISTO,
-                estado_credito=PaqueteImagen.EstadoCredito.RESERVADO,
-                fecha_fin_proceso__lte=limite,
-            )
-            .values_list("codigo_proceso", flat=True)
-            .distinct()
+                pago=pago,
+                estado=PaqueteImagen.EstadoPaquete.CANCELADO,
+            ).count(),
+            0,
         )
 
         self.assertEqual(
-            operaciones_vencidas,
-            ["PROCESO-VENCIDO"],
+            PaqueteImagen.objects.filter(pago=pago).count(),
+            14,
+        )
+
+    def test_identificar_operaciones_para_limpieza(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import (
+            identificar_operaciones_para_limpieza,
+        )
+
+        ahora = timezone.now()
+        limite = ahora - timedelta(hours=12)
+
+        vencida = ahora - timedelta(hours=13)
+        vigente = ahora - timedelta(hours=11)
+
+        estado = Estado.objects.create(
+            nombre="Chihuahua",
+            abreviacion="CHIH",
+        )
+
+        ciudad = Ciudad.objects.create(
+            codigo_ciudad="JUAREZ",
+            estado=estado,
+            nombre="Ciudad Juárez",
+        )
+
+        sector = Sector.objects.create(
+            ciudad=ciudad,
+            codigo_sector="JUAREZ001",
+            nombre="Sector Limpieza",
+            representante="Representante Prueba",
+            telefono1="6560000000",
+        )
+
+        unidad = UnidadVenta.objects.create(
+            sector=sector,
+            nombre="Unidad Prueba",
+            whatsapp="6560000000",
+        )
+
+        pago = Pago.objects.create(
+            codigo_pago="PAGO-CANDIDATAS-LIMPIEZA",
+            sector=sector,
+            anio=2026,
+            semana=44,
+            importe_pagado=Decimal("3000.00"),
+            paquetes_pagados=30,
+            precio_unitario=Decimal("100.00"),
+        )
+
+        fondo = Fondo.objects.create(
+            codigo_fondo="FONDO-CANDIDATAS",
+        )
+
+        cerrado = PaqueteImagen.EstadoPaquete.CERRADO
+        cancelado = PaqueteImagen.EstadoPaquete.CANCELADO
+        listo = PaqueteImagen.EstadoPaquete.LISTO
+        procesando = PaqueteImagen.EstadoPaquete.PROCESANDO
+
+        def crear_paquete(
+            codigo,
+            numero=1,
+            estado_paquete=cerrado,
+            fecha=vencida,
+            original=True,
+        ):
+            if estado_paquete == cancelado:
+                estado_credito = (
+                    PaqueteImagen.EstadoCredito.LIBERADO
+                )
+            elif estado_paquete == cerrado:
+                estado_credito = (
+                    PaqueteImagen.EstadoCredito.CONSUMIDO
+                )
+            else:
+                estado_credito = (
+                    PaqueteImagen.EstadoCredito.RESERVADO
+                )
+
+            return PaqueteImagen.objects.create(
+                numero_paquete=numero,
+                unidad_venta=unidad,
+                pago=pago,
+                codigo_proceso=codigo,
+                estado=estado_paquete,
+                estado_credito=estado_credito,
+                fecha_fin_proceso=fecha,
+                imagen_original=(
+                    f"imagenes/originales/{codigo}.jpg"
+                    if original else ""
+                ),
+            )
+
+        def crear_imagen(paquete):
+            return Imagen.objects.create(
+                paquete=paquete,
+                fondo=fondo,
+                codigo_imagen=f"IMG-{paquete.pk}",
+                imagen_procesada=(
+                    f"imagenes/procesadas/{paquete.pk}.jpg"
+                ),
+                estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                seleccionada=True,
+            )
+
+        # 1. Operación cancelada y vencida.
+        crear_paquete(
+            "LIM-CANCELADO",
+            estado_paquete=cancelado,
+        )
+
+        # 2. Operación cerrada y vencida.
+        crear_paquete("LIM-CERRADO")
+
+        # 3. Variantes procesadas sin original.
+        paquete = crear_paquete(
+            "LIM-SIN-ORIGINAL",
+            original=False,
+        )
+        crear_imagen(paquete)
+
+        # 4. Dos paquetes completamente vencidos.
+        crear_paquete("LIM-COMPLETO", numero=1)
+        crear_paquete("LIM-COMPLETO", numero=2)
+
+        # 5. Operación parcialmente vencida.
+        crear_paquete("LIM-PARCIAL", numero=1)
+        crear_paquete(
+            "LIM-PARCIAL",
+            numero=2,
+            fecha=vigente,
+        )
+
+        # 6. Operación con fecha faltante.
+        crear_paquete("LIM-SIN-FECHA", numero=1)
+        crear_paquete(
+            "LIM-SIN-FECHA",
+            numero=2,
+            fecha=None,
+        )
+
+        # 7. Operación con paquete LISTO.
+        crear_paquete("LIM-LISTO", numero=1)
+        crear_paquete(
+            "LIM-LISTO",
+            numero=2,
+            estado_paquete=listo,
+        )
+
+        # 8. Operación con paquete PROCESANDO.
+        crear_paquete("LIM-PROCESANDO", numero=1)
+        crear_paquete(
+            "LIM-PROCESANDO",
+            numero=2,
+            estado_paquete=procesando,
+            fecha=None,
+        )
+
+        # 9, 10 y 11. Estados de entrega WhatsApp.
+        for codigo, estado_entrega in (
+            (
+                "LIM-WA-ENVIANDO",
+                IntentoEntregaImagen.Estado.ENVIANDO,
+            ),
+            (
+                "LIM-WA-ACEPTADA",
+                IntentoEntregaImagen.Estado.ACEPTADA,
+            ),
+            (
+                "LIM-WA-INCIERTA",
+                IntentoEntregaImagen.Estado.INCIERTA,
+            ),
+        ):
+            paquete = crear_paquete(codigo)
+            imagen = crear_imagen(paquete)
+
+            intento = IntentoEntrega.objects.create(
+                codigo_proceso=codigo,
+                canal=IntentoEntrega.Canal.WHATSAPP,
+                destinatario="5216561234567",
+                clave_idempotencia=f"WA-{codigo}",
+                estado=IntentoEntrega.Estado.ENVIANDO,
+                fecha_inicio_envio=ahora,
+            )
+
+            IntentoEntregaImagen.objects.create(
+                intento=intento,
+                imagen=imagen,
+                estado=estado_entrega,
+                fecha_inicio_envio=ahora,
+            )
+
+        # 12. Envío email activo.
+        crear_paquete("LIM-EMAIL-ENVIANDO")
+
+        IntentoEntrega.objects.create(
+            codigo_proceso="LIM-EMAIL-ENVIANDO",
+            canal=IntentoEntrega.Canal.EMAIL,
+            destinatario="prueba@example.com",
+            clave_idempotencia="EMAIL-LIM-001",
+            estado=IntentoEntrega.Estado.ENVIANDO,
+            fecha_inicio_envio=ahora,
+        )
+
+        # 13. Operación sin referencias a archivos.
+        crear_paquete(
+            "LIM-SIN-ARCHIVOS",
+            original=False,
+        )
+
+        # 14. Operación exactamente en el límite.
+        crear_paquete(
+            "LIM-LIMITE",
+            fecha=limite,
+        )
+
+        # 15. Operación LISTO vencida con fotografía.
+        crear_paquete(
+            "LIM-SIM-CANCELACION",
+            estado_paquete=listo,
+        )
+
+        # 16. Operación LISTO vencida sin archivos.
+        crear_paquete(
+            "LIM-SIM-SIN-ARCHIVOS",
+            estado_paquete=listo,
+            original=False,
+        )
+
+        # 17. Operación LISTO todavía vigente.
+        crear_paquete(
+            "LIM-SIM-VIGENTE",
+            estado_paquete=listo,
+            fecha=vigente,
+        )
+
+        # 18. Operación LISTO parcialmente vencida.
+        crear_paquete(
+            "LIM-SIM-PARCIAL",
+            numero=1,
+            estado_paquete=listo,
+        )
+
+        crear_paquete(
+            "LIM-SIM-PARCIAL",
+            numero=2,
+            estado_paquete=listo,
+            fecha=vigente,
+        )
+
+        # 19. Operación LISTO con variantes sin original.
+        paquete = crear_paquete(
+            "LIM-SIM-PROCESADAS",
+            estado_paquete=listo,
+            original=False,
+        )
+
+        crear_imagen(paquete)
+
+        # Sincronizar los créditos con los paquetes creados.
+        pago.creditos_usados = PaqueteImagen.objects.filter(
+            pago=pago,
+            estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+        ).count()
+
+        pago.creditos_reservados = PaqueteImagen.objects.filter(
+            pago=pago,
+            estado_credito=PaqueteImagen.EstadoCredito.RESERVADO,
+        ).count()
+
+        pago.save(
+            update_fields=[
+                "creditos_usados",
+                "creditos_reservados",
+            ],
+        )
+
+        # Capturar el estado anterior a la consulta.
+        paquetes_antes = list(
+            PaqueteImagen.objects.order_by("pk").values()
+        )
+
+        imagenes_antes = list(
+            Imagen.objects.order_by("pk").values()
+        )
+
+        pagos_antes = list(
+            Pago.objects.order_by("pk").values()
+        )
+
+        intentos_antes = list(
+            IntentoEntrega.objects.order_by("pk").values()
+        )
+
+        entregas_antes = list(
+            IntentoEntregaImagen.objects.order_by("pk").values()
+        )
+
+        # Ejecutar la identificación.
+        operaciones = identificar_operaciones_para_limpieza(
+            limite,
+        )
+
+        self.assertCountEqual(
+            operaciones,
+            [
+                "LIM-CANCELADO",
+                "LIM-CERRADO",
+                "LIM-SIN-ORIGINAL",
+                "LIM-COMPLETO",
+                "LIM-WA-ACEPTADA",
+                "LIM-WA-INCIERTA",
+                "LIM-LIMITE",
+            ],
+        )
+
+        # Identificar operaciones elegibles después
+        # de una cancelación simulada.
+        operaciones_simuladas = (
+            identificar_operaciones_para_limpieza(
+                limite,
+                simular_cancelacion=True,
+            )
+        )
+
+        self.assertCountEqual(
+            operaciones_simuladas,
+            [
+                "LIM-SIM-CANCELACION",
+                "LIM-SIM-PROCESADAS",
+            ],
+        )
+
+        # La consulta no debe modificar ningún registro.
+        self.assertEqual(
+            list(PaqueteImagen.objects.order_by("pk").values()),
+            paquetes_antes,
+        )
+
+        self.assertEqual(
+            list(Imagen.objects.order_by("pk").values()),
+            imagenes_antes,
+        )
+
+        self.assertEqual(
+            list(Pago.objects.order_by("pk").values()),
+            pagos_antes,
+        )
+
+        self.assertEqual(
+            list(IntentoEntrega.objects.order_by("pk").values()),
+            intentos_antes,
+        )
+
+        self.assertEqual(
+            list(IntentoEntregaImagen.objects.order_by("pk").values()),
+            entregas_antes,
         )
 
     def test_eliminar_archivos_operacion_conserva_registros(self):
@@ -4847,10 +5524,1831 @@ class CreditosServiceTests(TestCase):
                     0,
                 )
 
+    def test_eliminar_archivos_operacion_protege_email_enviando(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+
+            iniciar_intento_entrega,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-EMAIL",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud real de entrega.
+                intento = crear_solicitud_envio_email(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="prueba@example.com",
+                    clave_solicitud="LIMPIEZA-EMAIL-001",
+                )
+
+                # Simular un envío actualmente en ejecución.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                intento.refresh_from_db()
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(ruta_procesada.exists())
+
+                # La operación está vencida, pero tiene
+                # una entrega activa.
+                resultado = eliminar_archivos_operacion(
+                    paquete.codigo_proceso,
+                    resultado_detallado=True,
+                )
+
+                # La limpieza debe contabilizarse
+                # como omitida.
+                self.assertFalse(
+                    resultado.operacion_limpiada,
+                )
+
+                self.assertEqual(
+                    resultado.archivos_eliminados,
+                    0,
+                )
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(ruta_procesada.exists())
+
+                paquete.refresh_from_db()
+                imagen.refresh_from_db()
+                pago.refresh_from_db()
+                intento.refresh_from_db()
+
+                # Conservar las referencias a los archivos.
+                self.assertEqual(
+                    paquete.imagen_original.name,
+                    nombre_original,
+                )
+
+                self.assertEqual(
+                    imagen.imagen_procesada.name,
+                    nombre_procesada,
+                )
+
+                # Conservar estados y créditos.
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(
+                    imagen.estado_proceso,
+                    Imagen.EstadoProceso.PROCESADA,
+                )
+
+                self.assertTrue(imagen.seleccionada)
+                self.assertIsNone(imagen.fecha_envio)
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+    def test_eliminar_archivos_operacion_protege_whatsapp_enviando(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                # Reclamar la fotografía para su envío.
+                self.assertTrue(
+                    reclamar_imagen_whatsapp(
+                        entrega_imagen.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(ruta_procesada.exists())
+
+                # La operación está vencida, pero tiene
+                # una entrega activa.
+                resultado = eliminar_archivos_operacion(
+                    paquete.codigo_proceso,
+                    resultado_detallado=True,
+                )
+
+                # La limpieza debe contabilizarse
+                # como omitida.
+                self.assertFalse(
+                    resultado.operacion_limpiada,
+                )
+
+                self.assertEqual(
+                    resultado.archivos_eliminados,
+                    0,
+                )
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(ruta_procesada.exists())
+
+                paquete.refresh_from_db()
+                imagen.refresh_from_db()
+                pago.refresh_from_db()
+                intento.refresh_from_db()
+
+                # Conservar las referencias a los archivos.
+                self.assertEqual(
+                    paquete.imagen_original.name,
+                    nombre_original,
+                )
+
+                self.assertEqual(
+                    imagen.imagen_procesada.name,
+                    nombre_procesada,
+                )
+
+                # Conservar estados y créditos.
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(
+                    imagen.estado_proceso,
+                    Imagen.EstadoProceso.PROCESADA,
+                )
+
+                self.assertTrue(imagen.seleccionada)
+                self.assertIsNone(imagen.fecha_envio)
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertIsNotNone(
+                    entrega_imagen.fecha_inicio_envio
+                )
+
+    def test_leer_fotografia_whatsapp_enviando(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                # Reclamar la fotografía para su envío.
+                self.assertTrue(
+                    reclamar_imagen_whatsapp(
+                        entrega_imagen.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                from web.services.whatsapp_lectura import (
+                    leer_fotografia_whatsapp,
+                )
+
+                imagen.refresh_from_db()
+
+                nombre_esperado = imagen.imagen_procesada.name
+
+                with imagen.imagen_procesada.open("rb") as archivo:
+                    contenido_esperado = archivo.read()
+
+                contenido, nombre = leer_fotografia_whatsapp(
+                    entrega_imagen.pk,
+                )
+
+                self.assertIsInstance(contenido, bytes)
+                self.assertTrue(contenido)
+                self.assertEqual(contenido, contenido_esperado)
+                self.assertEqual(nombre, nombre_esperado)
+
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertTrue(
+                    imagen.imagen_procesada.storage.exists(
+                        nombre_esperado,
+                    )
+                )
+
+    def test_leer_fotografia_whatsapp_rechaza_archivos_faltantes(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                # Reclamar la fotografía para su envío.
+                self.assertTrue(
+                    reclamar_imagen_whatsapp(
+                        entrega_imagen.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                from web.services.whatsapp_lectura import (
+                    leer_fotografia_whatsapp,
+                )
+                from unittest.mock import patch
+                from django.db.models.fields.files import FieldFile
+
+                imagen.refresh_from_db()
+
+                nombre_archivo = imagen.imagen_procesada.name
+                storage = imagen.imagen_procesada.storage
+
+                self.assertTrue(
+                    storage.exists(nombre_archivo)
+                )
+
+                # Escenario 1:
+                # Eliminar únicamente el archivo físico.
+                storage.delete(nombre_archivo)
+
+                imagen.refresh_from_db()
+
+                self.assertEqual(
+                    imagen.imagen_procesada.name,
+                    nombre_archivo,
+                )
+
+                self.assertFalse(
+                    storage.exists(nombre_archivo)
+                )
+
+                with patch.object(
+                    FieldFile,
+                    "open",
+                ) as abrir_archivo:
+
+                    with self.assertRaisesMessage(
+                        ValueError,
+                        "Archivo procesado no disponible.",
+                    ):
+                        leer_fotografia_whatsapp(
+                            entrega_imagen.pk,
+                        )
+
+                    abrir_archivo.assert_not_called()
+
+                # Escenario 2:
+                # Eliminar también la referencia.
+                Imagen.objects.filter(
+                    pk=imagen.pk,
+                ).update(
+                    imagen_procesada=None,
+                )
+
+                with patch.object(
+                    FieldFile,
+                    "open",
+                ) as abrir_archivo:
+
+                    with self.assertRaisesMessage(
+                        ValueError,
+                        "Archivo procesado no disponible.",
+                    ):
+                        leer_fotografia_whatsapp(
+                            entrega_imagen.pk,
+                        )
+
+                    abrir_archivo.assert_not_called()
+
+                # Verificar conservación de estados y créditos.
+                entrega_imagen.refresh_from_db()
+                intento.refresh_from_db()
+                paquete.refresh_from_db()
+                pago.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)
+
+    def test_leer_fotografia_whatsapp_rechaza_estados_no_permitidos(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                # Reclamar la fotografía para su envío.
+                self.assertTrue(
+                    reclamar_imagen_whatsapp(
+                        entrega_imagen.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                from web.services.whatsapp_lectura import (
+                    leer_fotografia_whatsapp,
+                )
+                from unittest.mock import patch
+                from django.db.models.fields.files import FieldFile
+
+                estados_no_permitidos = (
+                    IntentoEntregaImagen.Estado.PENDIENTE,
+                    IntentoEntregaImagen.Estado.ACEPTADA,
+                    IntentoEntregaImagen.Estado.ENVIADA,
+                    IntentoEntregaImagen.Estado.ENTREGADA,
+                    IntentoEntregaImagen.Estado.LEIDA,
+                    IntentoEntregaImagen.Estado.ERROR,
+                    IntentoEntregaImagen.Estado.INCIERTA,
+                )
+
+                for estado in estados_no_permitidos:
+                    with self.subTest(estado=estado):
+
+                        IntentoEntregaImagen.objects.filter(
+                            pk=entrega_imagen.pk,
+                        ).update(estado=estado)
+
+                        with patch.object(
+                            FieldFile,
+                            "open",
+                        ) as abrir_archivo:
+
+                            with self.assertRaisesMessage(
+                                ValueError,
+                                "La fotografía no se encuentra "
+                                "en estado de envío.",
+                            ):
+                                leer_fotografia_whatsapp(
+                                    entrega_imagen.pk,
+                                )
+
+                            abrir_archivo.assert_not_called()
+
+                        entrega_imagen.refresh_from_db()
+
+                        self.assertEqual(
+                            entrega_imagen.estado,
+                            estado,
+                        )
+
+                # Restablecer el estado de la entrega individual.
+                IntentoEntregaImagen.objects.filter(
+                    pk=entrega_imagen.pk,
+                ).update(
+                    estado=IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                # Verificar que el intento general también
+                # debe encontrarse en estado ENVIANDO.
+                IntentoEntrega.objects.filter(
+                    pk=intento.pk,
+                ).update(
+                    estado=IntentoEntrega.Estado.ERROR,
+                )
+
+                with patch.object(
+                    FieldFile,
+                    "open",
+                ) as abrir_archivo:
+
+                    with self.assertRaisesMessage(
+                        ValueError,
+                        "La fotografía no se encuentra "
+                        "en estado de envío.",
+                    ):
+                        leer_fotografia_whatsapp(
+                            entrega_imagen.pk,
+                        )
+
+                    abrir_archivo.assert_not_called()
+
+
+    def test_leer_fotografia_whatsapp_rechaza_archivo_excesivo(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                # Reclamar la fotografía para su envío.
+                self.assertTrue(
+                    reclamar_imagen_whatsapp(
+                        entrega_imagen.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                from web.services.whatsapp_lectura import (
+                    leer_fotografia_whatsapp,
+                )
+
+                imagen.refresh_from_db()
+
+                nombre_esperado = imagen.imagen_procesada.name
+                from unittest.mock import patch
+
+                limite = 10
+
+                self.assertGreater(
+                    imagen.imagen_procesada.size,
+                    limite,
+                )
+
+                from django.db.models.fields.files import FieldFile
+
+                lectura_original = FieldFile.read
+                cantidades_leidas = []
+
+                def registrar_lectura(archivo, *args, **kwargs):
+                    cantidades_leidas.append(
+                        (args, kwargs)
+                    )
+
+                    metodo_lectura = lectura_original.__get__(
+                        archivo,
+                        type(archivo),
+                    )
+
+                    return metodo_lectura(
+                        *args,
+                        **kwargs,
+                    )
+
+                with patch(
+                    "web.services.whatsapp_lectura."
+                    "MAX_BYTES_IMAGEN_ENTRADA",
+                    limite,
+                ):
+                    with patch.object(
+                        FieldFile,
+                        "read",
+                        registrar_lectura,
+                    ):
+                        with self.assertRaisesMessage(
+                            ValueError,
+                            "La fotografía supera el tamaño "
+                            "máximo permitido de entrada.",
+                        ):
+                            leer_fotografia_whatsapp(
+                                entrega_imagen.pk,
+                            )
+
+                self.assertEqual(
+                    cantidades_leidas,
+                    [((limite + 1,), {})],
+                )
+
+                entrega_imagen.refresh_from_db()
+                imagen.refresh_from_db()
+                paquete.refresh_from_db()
+                pago.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    imagen.imagen_procesada.name,
+                    nombre_esperado,
+                )
+
+                self.assertTrue(
+                    imagen.imagen_procesada.storage.exists(
+                        nombre_esperado,
+                    )
+                )
+
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)
+
+
+    def test_reclamar_imagen_whatsapp_rechaza_archivos_eliminados(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+        from web.services.whatsapp_ejecutor import (
+            cerrar_intento_whatsapp_con_errores,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza WhatsApp",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-WHATSAPP",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-WHATSAPP",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-WHATSAPP",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                # Validar los estados iniciales.
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(ruta_procesada.exists())
+
+                # Ejecutar la limpieza antes de reclamar
+                # la fotografía para su envío.
+                eliminados = eliminar_archivos_operacion(
+                    paquete.codigo_proceso
+                )
+
+                self.assertEqual(eliminados, 2)
+
+                self.assertFalse(ruta_original.exists())
+                self.assertFalse(ruta_procesada.exists())
+
+                paquete.refresh_from_db()
+                imagen.refresh_from_db()
+
+                self.assertFalse(paquete.imagen_original)
+                self.assertFalse(imagen.imagen_procesada)
+
+                # WhatsApp no debe reclamar una fotografía
+                # cuyos archivos ya fueron eliminados.
+                resultado = reclamar_imagen_whatsapp(
+                    entrega_imagen.pk
+                )
+
+                self.assertFalse(resultado)
+
+                entrega_imagen.refresh_from_db()
+                intento.refresh_from_db()
+
+                # Validar el error de la entrega individual.
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ERROR,
+                )
+
+                self.assertEqual(
+                    entrega_imagen.mensaje_error,
+                    "Archivo procesado no disponible.",
+                )
+
+                self.assertIsNone(
+                    entrega_imagen.fecha_inicio_envio
+                )
+
+                # El intento general todavía está ENVIANDO.
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                # Finalizar el intento general utilizando
+                # el mecanismo de cierre existente.
+                self.assertTrue(
+                    cerrar_intento_whatsapp_con_errores(
+                        intento.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                # Validar el cierre del intento general.
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ERROR,
+                )
+
+                self.assertEqual(
+                    intento.mensaje_error,
+                    "Entrega WhatsApp finalizada con fotografías "
+                    "en ERROR o INCIERTA.",
+                )
+
+                # Conservar el error de la entrega individual.
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ERROR,
+                )
+
+                self.assertEqual(
+                    entrega_imagen.mensaje_error,
+                    "Archivo procesado no disponible.",
+                )
+
+                # Validar la idempotencia del cierre.
+                self.assertFalse(
+                    cerrar_intento_whatsapp_con_errores(
+                        intento.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ERROR,
+                )
+
+                # Verificar que no se modificaron
+                # la operación ni los créditos.
+                paquete.refresh_from_db()
+                pago.refresh_from_db()
+
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)
+    
+    def test_reintento_whatsapp_rechaza_archivos_eliminados(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+        from web.services.whatsapp_recuperacion import (
+            preparar_reintento_automatico_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(ruta_procesada.exists())
+
+                # Simular un envío fallido hace 10 minutos.
+                IntentoEntregaImagen.objects.filter(
+                    pk=entrega_imagen.pk,
+                ).update(
+                    estado=IntentoEntregaImagen.Estado.ERROR,
+                    fecha_inicio_envio=(
+                        timezone.now() - timedelta(minutes=10)
+                    ),
+                    fecha_creacion=(
+                        timezone.now() - timedelta(minutes=10)
+                    ),
+                    mensaje_error="Error simulado de envío",
+                )
+
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ERROR,
+                )
+
+                # Ejecutar la limpieza de la operación vencida.
+                eliminados = eliminar_archivos_operacion(
+                    paquete.codigo_proceso
+                )
+
+                self.assertEqual(eliminados, 2)
+
+                self.assertFalse(ruta_original.exists())
+                self.assertFalse(ruta_procesada.exists())
+
+                paquete.refresh_from_db()
+                imagen.refresh_from_db()
+
+                self.assertFalse(paquete.imagen_original)
+                self.assertFalse(imagen.imagen_procesada)
+
+                # Registrar las cantidades antes del reintento.
+                intentos_antes = IntentoEntrega.objects.count()
+
+                entregas_antes = (
+                    IntentoEntregaImagen.objects.count()
+                )
+
+                # Intentar preparar un reintento automático.
+                resultado = preparar_reintento_automatico_whatsapp(
+                    entrega_imagen.pk
+                )
+
+                # No debe crear un nuevo intento.
+                self.assertIsNone(resultado)
+
+                self.assertEqual(
+                    IntentoEntrega.objects.count(),
+                    intentos_antes,
+                )
+
+                self.assertEqual(
+                    IntentoEntregaImagen.objects.count(),
+                    entregas_antes,
+                )
+
+                entrega_imagen.refresh_from_db()
+                paquete.refresh_from_db()
+                pago.refresh_from_db()
+
+                # Conservar el historial del envío fallido.
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ERROR,
+                )
+
+                self.assertEqual(
+                    entrega_imagen.mensaje_error,
+                    "Error simulado de envío",
+                )
+
+                # Conservar el cierre y los créditos.
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)
+
     def test_comando_limpieza_cancela_y_elimina_archivos(self):
         import tempfile
         from datetime import timedelta
         from pathlib import Path
+        from io import StringIO
 
         from django.core.files.base import ContentFile
         from django.core.management import call_command
@@ -4858,7 +7356,10 @@ class CreditosServiceTests(TestCase):
         from django.utils import timezone
 
         with tempfile.TemporaryDirectory() as directorio:
-            with override_settings(MEDIA_ROOT=directorio):
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
                 estado = Estado.objects.create(
                     nombre="Chihuahua",
                     abreviacion="CHIH",
@@ -4915,7 +7416,43 @@ class CreditosServiceTests(TestCase):
 
                 self.assertTrue(ruta_original.exists())
 
-                call_command("limpiar_imagenes", verbosity=0)
+                salida = StringIO()
+
+                call_command(
+                    "limpiar_imagenes",
+                    verbosity=0,
+                    stdout=salida,
+                    no_color=True,
+                )
+
+                reporte = salida.getvalue()
+
+                self.assertIn(
+                    "Operaciones canceladas: 1. "
+                    "Operaciones omitidas: 0. "
+                    "Incidencias canceladas: 0. "
+                    "Incidencias omitidas: 0. "
+                    "Operaciones limpiadas: 1. "
+                    "Limpiezas omitidas: 0. "
+                    "Archivos eliminados: 1. "
+                    "Errores: 0.",
+                    reporte,
+                )
+
+                self.assertEqual(
+                    reporte.count(
+                        "Operación cancelada: PROCESO-LIMPIEZA-COMANDO"
+                    ),
+                    1,
+                )
+
+                self.assertEqual(
+                    reporte.count(
+                        "Archivos eliminados de "
+                        "PROCESO-LIMPIEZA-COMANDO: 1"
+                    ),
+                    1,
+                )
 
                 paquete.refresh_from_db()
                 pago.refresh_from_db()
@@ -4935,14 +7472,491 @@ class CreditosServiceTests(TestCase):
                 self.assertFalse(ruta_original.exists())
                 self.assertFalse(paquete.imagen_original)
 
-                # Segunda ejecución: no debe alterar los saldos.
-                call_command("limpiar_imagenes", verbosity=0)
+                # Segunda ejecución: verificar idempotencia.
+                salida_segunda = StringIO()
+
+                call_command(
+                    "limpiar_imagenes",
+                    verbosity=0,
+                    stdout=salida_segunda,
+                    no_color=True,
+                )
+
+                reporte_segundo = salida_segunda.getvalue()
+
+                self.assertIn(
+                    "Operaciones canceladas: 0. "
+                    "Operaciones omitidas: 0. "
+                    "Incidencias canceladas: 0. "
+                    "Incidencias omitidas: 0. "
+                    "Operaciones limpiadas: 0. "
+                    "Limpiezas omitidas: 0. "
+                    "Archivos eliminados: 0. "
+                    "Errores: 0.",
+                    reporte_segundo,
+                )
+
+                self.assertNotIn(
+                    "Operación cancelada:",
+                    reporte_segundo,
+                )
+
+                self.assertNotIn(
+                    "Archivos eliminados de",
+                    reporte_segundo,
+                )
 
                 pago.refresh_from_db()
 
                 self.assertEqual(pago.creditos_reservados, 0)
                 self.assertEqual(pago.creditos_usados, 0)
 
+    def test_comando_limpieza_reporta_errores_y_continua(self):
+        from io import StringIO
+        from unittest.mock import patch, call
+
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        from web.services.limpieza import ResultadoLimpieza
+
+        salida = StringIO()
+        salida_errores = StringIO()
+
+        modulo = "web.management.commands.limpiar_imagenes"
+
+        with (
+            patch(
+                f"{modulo}.identificar_operaciones_vencidas",
+                return_value=[
+                    "CANCELAR-ERROR",
+                    "CANCELAR-OK",
+                ],
+            ),
+            patch(
+                f"{modulo}.identificar_incidencias_vencidas",
+                return_value=[],
+            ) as identificar_incidencias,
+            patch(
+                f"{modulo}.cancelar_operacion",
+                side_effect=[
+                    RuntimeError("Fallo de cancelación"),
+                    True,
+                ],
+            ) as cancelar,
+            patch(
+                f"{modulo}.identificar_operaciones_para_limpieza",
+                return_value=[
+                    "LIMPIAR-ERROR",
+                    "LIMPIAR-OK",
+                ],
+            ) as identificar_limpieza,
+            patch(
+                f"{modulo}.eliminar_archivos_operacion",
+                side_effect=[
+                    OSError("Fallo de almacenamiento"),
+                    ResultadoLimpieza(
+                        operacion_limpiada=True,
+                        archivos_eliminados=2,
+                    ),
+                ],
+            ) as eliminar,
+        ):
+            with self.assertRaisesMessage(
+                CommandError,
+                "La limpieza terminó con 2 error(es).",
+            ):
+                call_command(
+                    "limpiar_imagenes",
+                    verbosity=0,
+                    stdout=salida,
+                    stderr=salida_errores,
+                    no_color=True,
+                )
+
+            self.assertEqual(
+                cancelar.call_args_list,
+                [
+                    call(
+                        "CANCELAR-ERROR",
+                        validar_vencimiento=True,
+                    ),
+                    call(
+                        "CANCELAR-OK",
+                        validar_vencimiento=True,
+                    ),
+                ],
+            )
+
+            identificar_incidencias.assert_called_once()
+            identificar_limpieza.assert_called_once()
+
+            self.assertEqual(
+                eliminar.call_args_list,
+                [
+                    call(
+                        "LIMPIAR-ERROR",
+                        resultado_detallado=True,
+                    ),
+                    call(
+                        "LIMPIAR-OK",
+                        resultado_detallado=True,
+                    ),
+                ],
+            )
+
+        reporte = salida.getvalue()
+        reporte_errores = salida_errores.getvalue()
+
+        self.assertIn(
+            "Operaciones canceladas: 1. "
+            "Operaciones omitidas: 0. "
+            "Incidencias canceladas: 0. "
+            "Incidencias omitidas: 0. "
+            "Operaciones limpiadas: 1. "
+            "Limpiezas omitidas: 0. "
+            "Archivos eliminados: 2. "
+            "Errores: 2.",
+            reporte,
+        )
+
+        self.assertIn(
+            "Error al cancelar CANCELAR-ERROR: "
+            "Fallo de cancelación",
+            reporte_errores,
+        )
+
+        self.assertIn(
+            "Error al limpiar LIMPIAR-ERROR: "
+            "Fallo de almacenamiento",
+            reporte_errores,
+        )
+
+    def test_candidatas_recuperacion_whatsapp_excluye_archivos_eliminados(self):
+        import tempfile
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+
+        from web.services.limpieza import (
+            eliminar_archivos_operacion,
+        )
+
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+
+        from web.services.whatsapp_envios import (
+            obtener_imagenes_whatsapp_para_revision,
+        )
+
+        from web.services.whatsapp_recuperacion import (
+            obtener_candidatas_recuperacion_whatsapp,
+            siguiente_reintento_whatsapp,
+            reintento_whatsapp_listo,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                ahora = timezone.now()
+
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Recuperacion WhatsApp",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-CANDIDATAS-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("200.00"),
+                    paquetes_pagados=2,
+                    creditos_usados=2,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-CANDIDATAS-WHATSAPP",
+                )
+
+                operaciones = {}
+
+                for clave, horas, minutos in [
+                    ("A", 13, 20),
+                    ("B", 1, 10),
+                ]:
+                    paquete = PaqueteImagen.objects.create(
+                        numero_paquete=1,
+                        unidad_venta=unidad,
+                        pago=pago,
+                        codigo_proceso=f"PROCESO-CANDIDATA-{clave}",
+                        estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                        estado_credito=(
+                            PaqueteImagen.EstadoCredito.CONSUMIDO
+                        ),
+                        fecha_fin_proceso=(
+                            ahora - timedelta(hours=horas)
+                        ),
+                    )
+
+                    paquete.imagen_original.save(
+                        f"original-{clave}.jpg",
+                        ContentFile(b"fotografia original"),
+                        save=True,
+                    )
+
+                    imagen = Imagen.objects.create(
+                        paquete=paquete,
+                        codigo_imagen=f"IMAGEN-CANDIDATA-{clave}",
+                        fondo=fondo,
+                        estado_proceso=(
+                            Imagen.EstadoProceso.PROCESADA
+                        ),
+                        seleccionada=True,
+                    )
+
+                    imagen.imagen_procesada.save(
+                        f"procesada-{clave}.jpg",
+                        ContentFile(b"fotografia procesada"),
+                        save=True,
+                    )
+
+                    intento = crear_solicitud_envio_whatsapp(
+                        codigo_proceso=paquete.codigo_proceso,
+                        destinatario="5216561234567",
+                        clave_solicitud=f"CANDIDATA-{clave}",
+                    )
+
+                    entrega = IntentoEntregaImagen.objects.create(
+                        intento=intento,
+                        imagen=imagen,
+                        estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                    )
+
+                    self.assertTrue(
+                        iniciar_intento_entrega(
+                            intento.clave_idempotencia
+                        )
+                    )
+
+                    # Simular un envío fallido.
+                    IntentoEntregaImagen.objects.filter(
+                        pk=entrega.pk,
+                    ).update(
+                        estado=IntentoEntregaImagen.Estado.ERROR,
+                        fecha_inicio_envio=(
+                            ahora - timedelta(minutes=minutos)
+                        ),
+                        fecha_creacion=(
+                            ahora - timedelta(minutes=minutos)
+                        ),
+                        mensaje_error="Error simulado de envío",
+                    )
+
+                    entrega.refresh_from_db()
+
+                    operaciones[clave] = {
+                        "paquete": paquete,
+                        "imagen": imagen,
+                        "intento": intento,
+                        "entrega": entrega,
+                    }
+
+                operacion_a = operaciones["A"]
+                operacion_b = operaciones["B"]
+
+                entrega_a = operacion_a["entrega"]
+                entrega_b = operacion_b["entrega"]
+
+                # Ambas fotografías cumplen las condiciones
+                # de reintento y tiempo de espera.
+                for entrega in (entrega_a, entrega_b):
+                    self.assertEqual(
+                        siguiente_reintento_whatsapp(entrega.pk),
+                        1,
+                    )
+
+                    self.assertTrue(
+                        reintento_whatsapp_listo(entrega.pk)
+                    )
+
+                # La fotografía A es la más antigua.
+                self.assertLess(
+                    entrega_a.fecha_creacion,
+                    entrega_b.fecha_creacion,
+                )
+
+                # Eliminar únicamente los archivos
+                # de la operación vencida A.
+                eliminados = eliminar_archivos_operacion(
+                    operacion_a["paquete"].codigo_proceso
+                )
+
+                self.assertEqual(eliminados, 2)
+
+                operacion_a["imagen"].refresh_from_db()
+                operacion_b["imagen"].refresh_from_db()
+
+                self.assertFalse(
+                    operacion_a["imagen"].imagen_procesada
+                )
+
+                archivo_b = (
+                    operacion_b["imagen"].imagen_procesada
+                )
+
+                self.assertTrue(archivo_b)
+
+                self.assertTrue(
+                    archivo_b.storage.exists(archivo_b.name)
+                )
+
+                # Ambas entregas deben permanecer visibles
+                # en la consulta general de revisión.
+                revision = list(
+                    obtener_imagenes_whatsapp_para_revision()
+                    .values_list("pk", flat=True)
+                )
+
+                self.assertEqual(
+                    revision,
+                    [entrega_a.pk, entrega_b.pk],
+                )
+
+                intentos_antes = IntentoEntrega.objects.count()
+
+                entregas_antes = (
+                    IntentoEntregaImagen.objects.count()
+                )
+
+                # Solicitar una sola candidata a recuperación.
+                candidatas = (
+                    obtener_candidatas_recuperacion_whatsapp(
+                        limite=1
+                    )
+                )
+
+                # La fotografía eliminada no debe ocupar
+                # un lugar en el lote de recuperación.
+                self.assertEqual(
+                    [entrega.pk for entrega in candidatas],
+                    [entrega_b.pk],
+                )
+
+                # La selección no debe crear nuevos registros.
+                self.assertEqual(
+                    IntentoEntrega.objects.count(),
+                    intentos_antes,
+                )
+
+                self.assertEqual(
+                    IntentoEntregaImagen.objects.count(),
+                    entregas_antes,
+                )
+
+                # Conservar el historial y los créditos.
+                entrega_a.refresh_from_db()
+                entrega_b.refresh_from_db()
+                pago.refresh_from_db()
+
+                for entrega in (entrega_a, entrega_b):
+                    self.assertEqual(
+                        entrega.estado,
+                        IntentoEntregaImagen.Estado.ERROR,
+                    )
+
+                self.assertEqual(pago.creditos_usados, 2)
+                self.assertEqual(pago.creditos_reservados, 0)
+
+                # Simular la desaparición física del archivo B,
+                # conservando su referencia en la base de datos.
+                nombre_archivo_b = archivo_b.name
+
+                archivo_b.storage.delete(nombre_archivo_b)
+
+                operacion_b["imagen"].refresh_from_db()
+
+                archivo_b = (
+                    operacion_b["imagen"].imagen_procesada
+                )
+
+                # La referencia permanece en la base de datos.
+                self.assertTrue(archivo_b)
+
+                self.assertEqual(
+                    archivo_b.name,
+                    nombre_archivo_b,
+                )
+
+                # El archivo físico ya no existe.
+                self.assertFalse(
+                    archivo_b.storage.exists(archivo_b.name)
+                )
+
+                # Ninguna fotografía debe ser candidata.
+                candidatas = (
+                    obtener_candidatas_recuperacion_whatsapp(
+                        limite=1
+                    )
+                )
+
+                self.assertEqual(candidatas, [])
+
+                # Ambas entregas permanecen en el historial.
+                self.assertEqual(
+                    list(
+                        obtener_imagenes_whatsapp_para_revision()
+                        .values_list("pk", flat=True)
+                    ),
+                    [entrega_a.pk, entrega_b.pk],
+                )
+
+                # No se deben generar nuevos intentos.
+                self.assertEqual(
+                    IntentoEntrega.objects.count(),
+                    intentos_antes,
+                )
+
+                self.assertEqual(
+                    IntentoEntregaImagen.objects.count(),
+                    entregas_antes,
+                )
+
+                # Los créditos permanecen intactos.
+                pago.refresh_from_db()
+
+                self.assertEqual(pago.creditos_usados, 2)
+                self.assertEqual(pago.creditos_reservados, 0)
+    
     def test_comando_limpieza_elimina_procesadas_sin_original(self):
         import tempfile
         from datetime import timedelta
@@ -5157,6 +8171,7 @@ class CreditosServiceTests(TestCase):
         import tempfile
         from datetime import timedelta
         from pathlib import Path
+        from io import StringIO
 
         from django.core.files.base import ContentFile
         from django.core.management import call_command
@@ -5221,8 +8236,15 @@ class CreditosServiceTests(TestCase):
                 )
 
                 ruta_original = Path(paquete.imagen_original.path)
+                salida = StringIO()
 
-                call_command("limpiar_imagenes", "--dry-run")
+                call_command(
+                    "limpiar_imagenes",
+                    "--dry-run",
+                    stdout=salida,
+                )
+
+                reporte = salida.getvalue()
 
                 paquete.refresh_from_db()
                 pago.refresh_from_db()
@@ -5241,6 +8263,40 @@ class CreditosServiceTests(TestCase):
                 self.assertEqual(pago.creditos_usados, 0)
                 self.assertTrue(ruta_original.exists())
                 self.assertTrue(paquete.imagen_original)
+                
+                # Verificar el reporte de simulación.
+                self.assertIn(
+                    "[SIMULACIÓN] Se cancelaría: PROCESO-DRY-RUN",
+                    reporte,
+                )
+
+                self.assertIn(
+                    "[SIMULACIÓN] Se revisarían archivos "
+                    "después de cancelar: PROCESO-DRY-RUN",
+                    reporte,
+                )
+
+                self.assertIn(
+                    "Incidencias por cancelar: 0.",
+                    reporte,
+                )
+
+                self.assertIn(
+                    "Operaciones actualmente elegibles "
+                    "para limpieza: 0.",
+                    reporte,
+                )
+
+                self.assertIn(
+                    "Operaciones elegibles para limpieza "
+                    "después de cancelar: 1.",
+                    reporte,
+                )
+
+                self.assertIn(
+                    "No se realizaron cambios.",
+                    reporte,
+                )
 
     def test_obtener_imagenes_para_entrega_dos_paquetes(self):
         import tempfile
@@ -5660,6 +8716,16 @@ class CreditosServiceTests(TestCase):
                     "imagen_no_seleccionada.jpg",
                     ContentFile(b"imagen no seleccionada"),
                     save=True,
+                )
+
+                # Simular que la limpieza eliminó el archivo físico
+                # después de que el proveedor confirmó el envío.
+                imagen_seleccionada.imagen_procesada.delete(save=True)
+
+                imagen_seleccionada.refresh_from_db()
+
+                self.assertFalse(
+                    imagen_seleccionada.imagen_procesada
                 )
 
                 # Primera ejecución: registra el envío.
@@ -7137,6 +10203,7 @@ class CreditosServiceTests(TestCase):
             username="admin_reintentos",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -7501,6 +10568,7 @@ class CreditosServiceTests(TestCase):
                     username="admin_reintento_enviando",
                     password="ClavePrueba123!",
                     is_staff=True,
+                    is_superuser=True,
                     is_active=True,
                 )
 
@@ -7643,6 +10711,7 @@ class CreditosServiceTests(TestCase):
             username="admin_reintento_activo",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -8598,6 +11667,7 @@ class CreditosServiceTests(TestCase):
         from django.test import RequestFactory
 
         from web.views import entregas_pendientes_revision
+        from django.core.exceptions import PermissionDenied
 
         usuario = get_user_model().objects.create_user(
             username="usuario_no_staff",
@@ -8612,19 +11682,9 @@ class CreditosServiceTests(TestCase):
 
         request.user = usuario
 
-        respuesta = entregas_pendientes_revision(request)
-
-        # El decorador debe impedir el acceso y
-        # redirigir al inicio de sesión administrativo.
-        self.assertEqual(
-            respuesta.status_code,
-            302,
-        )
-
-        self.assertIn(
-            "/admin/login/",
-            respuesta["Location"],
-        )
+        with self.assertRaises(PermissionDenied):
+            entregas_pendientes_revision(request)
+    
 
     def test_vista_entregas_revision_permite_staff(self):
         from django.contrib.auth import get_user_model
@@ -8837,7 +11897,7 @@ class CreditosServiceTests(TestCase):
         )
 
         self.assertIn(
-            "/admin/login/",
+            "/login/",
             respuesta["Location"],
         )
 
@@ -8869,18 +11929,9 @@ class CreditosServiceTests(TestCase):
         # debe ser redirigido al login administrativo.
         self.assertEqual(
             respuesta.status_code,
-            302,
+            403,
         )
 
-        self.assertIn(
-            "/admin/login/",
-            respuesta["Location"],
-        )
-
-        self.assertIn(
-            "next=",
-            respuesta["Location"],
-        )
 
         # No debe entregar el contenido administrativo.
         self.assertNotIn(
@@ -9209,12 +12260,7 @@ class CreditosServiceTests(TestCase):
         respuesta = self.client.get(url)
 
         # El usuario sin permisos no puede acceder.
-        self.assertEqual(respuesta.status_code, 302)
-
-        self.assertIn(
-            "/admin/login/",
-            respuesta["Location"],
-        )
+        self.assertEqual(respuesta.status_code, 403)
 
         # No debe exponerse información confidencial.
         self.assertNotIn(
@@ -9261,7 +12307,7 @@ class CreditosServiceTests(TestCase):
         self.assertEqual(respuesta.status_code, 302)
 
         self.assertIn(
-            "/admin/login/",
+            "/login/",
             respuesta["Location"],
         )
 
@@ -9303,6 +12349,7 @@ class CreditosServiceTests(TestCase):
             username="admin_revision_confirmada",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -9357,6 +12404,7 @@ class CreditosServiceTests(TestCase):
             username="admin_revision_original",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -9364,6 +12412,7 @@ class CreditosServiceTests(TestCase):
             username="admin_revision_segunda",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -9489,6 +12538,7 @@ class CreditosServiceTests(TestCase):
             username="admin_detalle_revision",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -9578,6 +12628,7 @@ class CreditosServiceTests(TestCase):
             username="admin_revision_post",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -9645,6 +12696,7 @@ class CreditosServiceTests(TestCase):
             username="admin_revision_post_duplicado",
             password="ClavePrueba123!",
             is_staff=True,
+            is_superuser=True,
             is_active=True,
         )
 
@@ -10540,6 +13592,115 @@ class CreditosServiceTests(TestCase):
 
                 self.assertEqual(pago.creditos_usados, 1)
                 self.assertEqual(pago.creditos_reservados, 0)
+
+    def test_comando_limpieza_contabiliza_operaciones_omitidas(self):
+
+        from io import StringIO
+        from unittest.mock import patch, call
+
+        from django.core.management import call_command
+
+        from web.services.incidencias import (
+            IncidenciaNoElegible,
+        )
+
+        from web.services.limpieza import (
+            ResultadoLimpieza,
+        )
+
+        salida = StringIO()
+        salida_errores = StringIO()
+
+        modulo = (
+            "web.management.commands.limpiar_imagenes"
+        )
+
+        with (
+            patch(
+                f"{modulo}.identificar_operaciones_vencidas",
+                return_value=[
+                    "ORDINARIA-OMITIDA",
+                ],
+            ),
+            patch(
+                f"{modulo}.cancelar_operacion",
+                return_value=False,
+            ) as cancelar,
+            patch(
+                f"{modulo}.identificar_incidencias_vencidas",
+                return_value=[
+                    "INCIDENCIA-CANCELADA",
+                    "INCIDENCIA-NO-ELEGIBLE",
+                ],
+            ),
+            patch(
+                f"{modulo}.cancelar_incidencia_vencida",
+                side_effect=[
+                    False,
+                    IncidenciaNoElegible(
+                        "La operación ya no está suspendida."
+                    ),
+                ],
+            ) as cancelar_incidencia,
+            patch(
+                f"{modulo}.identificar_operaciones_para_limpieza",
+                return_value=[
+                    "OPERACION-YA-LIMPIADA",
+                ],
+            ),
+            patch(
+                f"{modulo}.eliminar_archivos_operacion",
+                return_value=ResultadoLimpieza(
+                    operacion_limpiada=False,
+                    archivos_eliminados=0,
+                ),
+            ) as eliminar,
+        ):
+
+            call_command(
+                "limpiar_imagenes",
+                verbosity=0,
+                stdout=salida,
+                stderr=salida_errores,
+                no_color=True,
+            )
+
+            cancelar.assert_called_once_with(
+                "ORDINARIA-OMITIDA",
+                validar_vencimiento=True,
+            )
+
+            self.assertEqual(
+                cancelar_incidencia.call_args_list,
+                [
+                    call(
+                        "INCIDENCIA-CANCELADA",
+                    ),
+                    call(
+                        "INCIDENCIA-NO-ELEGIBLE",
+                    ),
+                ],
+            )
+
+            eliminar.assert_called_once_with(
+                "OPERACION-YA-LIMPIADA",
+                resultado_detallado=True,
+            )
+
+        reporte = salida.getvalue()
+
+        self.assertIn(
+            "Operaciones canceladas: 0. "
+            "Operaciones omitidas: 1. "
+            "Incidencias canceladas: 0. "
+            "Incidencias omitidas: 2. "
+            "Operaciones limpiadas: 0. "
+            "Limpiezas omitidas: 1. "
+            "Archivos eliminados: 0. "
+            "Errores: 0.",
+            reporte,
+        )
+
             
 #*** fin de pruebas CreditosServiceTests
 
@@ -10697,6 +13858,7 @@ class ProcesamientoConcurrenciaTests(TransactionTestCase):
             recibir_imagen,
             procesar_variantes,
         )
+        from web.models import IntentoProcesamiento
 
         estado = Estado.objects.create(
             nombre="Chihuahua",
@@ -10860,3 +14022,372 @@ class ProcesamientoConcurrenciaTests(TransactionTestCase):
 
                 self.assertEqual(pago.creditos_reservados, 1)
                 self.assertEqual(pago.creditos_usados, 0)
+
+                intentos = list(
+                    IntentoProcesamiento.objects.filter(
+                        codigo_proceso="PROCESO-046",
+                    ).order_by("numero_intento")
+                )
+
+                self.assertEqual(len(intentos), 1)
+
+                intento = intentos[0]
+
+                self.assertEqual(
+                    intento.numero_intento,
+                    1,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoProcesamiento.Estado.EXITOSO,
+                )
+
+                self.assertIsNotNone(
+                    intento.token_procesamiento,
+                )
+
+                self.assertIsNotNone(
+                    intento.fecha_inicio,
+                )
+
+                self.assertIsNotNone(
+                    intento.fecha_fin,
+                )
+
+                self.assertIsNone(
+                    intento.autorizado_por_id,
+                )
+
+                self.assertIsNone(
+                    paquete.token_procesamiento,
+                )
+
+                self.assertIsNone(
+                    paquete.lease_procesamiento_hasta,
+                )
+
+    def test_limpieza_espera_lectura_protegida_whatsapp(self):
+        import tempfile
+        from pathlib import Path
+        from datetime import timedelta
+
+        from django.core.files.base import ContentFile
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from web.models import IntentoEntrega, IntentoEntregaImagen
+        from web.services.limpieza import eliminar_archivos_operacion
+        from web.services.intentos_entrega import (
+            crear_solicitud_envio_email,
+            crear_solicitud_envio_whatsapp,
+            iniciar_intento_entrega,
+        )
+        from web.services.whatsapp_envios import (
+            reclamar_imagen_whatsapp,
+        )
+
+        with tempfile.TemporaryDirectory() as directorio:
+            with override_settings(
+                MEDIA_ROOT=directorio,
+                HORAS_CONSERVACION_IMAGENES=12,
+            ):
+                estado = Estado.objects.create(
+                    nombre="Chihuahua",
+                    abreviacion="CHIH",
+                )
+
+                ciudad = Ciudad.objects.create(
+                    codigo_ciudad="JUAREZ",
+                    estado=estado,
+                    nombre="Ciudad Juárez",
+                )
+
+                sector = Sector.objects.create(
+                    ciudad=ciudad,
+                    codigo_sector="JUAREZ001",
+                    nombre="Sector Limpieza Email",
+                    representante="Representante Prueba",
+                    telefono1="6560000000",
+                )
+
+                unidad = UnidadVenta.objects.create(
+                    sector=sector,
+                    nombre="Unidad Prueba",
+                    whatsapp="6560000000",
+                )
+
+                pago = Pago.objects.create(
+                    codigo_pago="PAGO-LIMPIEZA-WHATSAPP",
+                    sector=sector,
+                    anio=2026,
+                    semana=44,
+                    importe_pagado=Decimal("100.00"),
+                    paquetes_pagados=1,
+                    creditos_usados=1,
+                    precio_unitario=Decimal("100.00"),
+                )
+
+                paquete = PaqueteImagen.objects.create(
+                    numero_paquete=1,
+                    unidad_venta=unidad,
+                    pago=pago,
+                    codigo_proceso="PROCESO-LIMPIEZA-EMAIL",
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
+                    fecha_fin_proceso=(
+                        timezone.now() - timedelta(hours=13)
+                    ),
+                    email_destino="prueba@example.com",
+                )
+
+                paquete.imagen_original.save(
+                    "original.jpg",
+                    ContentFile(b"fotografia original"),
+                    save=True,
+                )
+
+                fondo = Fondo.objects.create(
+                    codigo_fondo="FONDO-LIMPIEZA-EMAIL",
+                )
+
+                imagen = Imagen.objects.create(
+                    paquete=paquete,
+                    codigo_imagen="IMAGEN-LIMPIEZA-EMAIL",
+                    fondo=fondo,
+                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
+                    seleccionada=True,
+                )
+
+                imagen.imagen_procesada.save(
+                    "procesada.jpg",
+                    ContentFile(b"fotografia procesada"),
+                    save=True,
+                )
+
+                ruta_original = Path(
+                    paquete.imagen_original.path
+                )
+
+                ruta_procesada = Path(
+                    imagen.imagen_procesada.path
+                )
+
+                nombre_original = paquete.imagen_original.name
+                nombre_procesada = imagen.imagen_procesada.name
+
+                # Crear una solicitud de entrega por WhatsApp.
+                intento = crear_solicitud_envio_whatsapp(
+                    codigo_proceso=paquete.codigo_proceso,
+                    destinatario="5216561234567",
+                    clave_solicitud="LIMPIEZA-WHATSAPP-001",
+                )
+
+                # Crear el registro de entrega individual.
+                entrega_imagen = IntentoEntregaImagen.objects.create(
+                    intento=intento,
+                    imagen=imagen,
+                    estado=IntentoEntregaImagen.Estado.PENDIENTE,
+                )
+
+                # Iniciar el intento general.
+                self.assertTrue(
+                    iniciar_intento_entrega(
+                        intento.clave_idempotencia
+                    )
+                )
+
+                # Reclamar la fotografía para su envío.
+                self.assertTrue(
+                    reclamar_imagen_whatsapp(
+                        entrega_imagen.pk
+                    )
+                )
+
+                intento.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.ENVIANDO,
+                )
+
+                self.assertEqual(
+                    intento.estado,
+                    IntentoEntrega.Estado.ENVIANDO,
+                )
+
+                from web.services.whatsapp_lectura import (
+                    leer_fotografia_whatsapp,
+                )
+                import threading
+
+                from concurrent.futures import (
+                    ThreadPoolExecutor,
+                    TimeoutError as FutureTimeoutError,
+                )
+                from unittest.mock import patch
+                from django.db import connections
+                from django.db.models.fields.files import FieldFile
+
+                lectura_iniciada = threading.Event()
+                liberar_lectura = threading.Event()
+                limpieza_iniciada = threading.Event()
+
+                contenido_esperado = b"fotografia procesada"
+
+                lectura_original = FieldFile.read
+
+                def lectura_controlada(archivo, *args, **kwargs):
+                    lectura_iniciada.set()
+
+                    if not liberar_lectura.wait(timeout=10):
+                        raise TimeoutError(
+                            "No se recibió la señal "
+                            "para continuar la lectura."
+                        )
+
+                    metodo = lectura_original.__get__(
+                        archivo,
+                        type(archivo),
+                    )
+
+                    return metodo(*args, **kwargs)
+
+                def conexion_lectura():
+                    connections.close_all()
+
+                    try:
+                        return leer_fotografia_whatsapp(
+                            entrega_imagen.pk,
+                        )
+                    finally:
+                        connections.close_all()
+
+                def detectar_bloqueo(
+                    execute, sql, params, many, context
+                ):
+                    if "FOR UPDATE" in sql.upper():
+                        limpieza_iniciada.set()
+
+                    return execute(sql, params, many, context)
+
+                def conexion_limpieza():
+                    connections.close_all()
+
+                    try:
+                        with connections["default"].execute_wrapper(
+                            detectar_bloqueo
+                        ):
+                            return eliminar_archivos_operacion(
+                                paquete.codigo_proceso,
+                            )
+                    finally:
+                        connections.close_all()
+
+                with patch.object(
+                    FieldFile,
+                    "read",
+                    lectura_controlada,
+                ):
+                    with ThreadPoolExecutor(
+                        max_workers=2,
+                    ) as executor:
+
+                        futuro_lectura = executor.submit(
+                            conexion_lectura,
+                        )
+
+                        try:
+                            self.assertTrue(
+                                lectura_iniciada.wait(timeout=10),
+                                "No inició la lectura protegida.",
+                            )
+
+                            # Simular la transición realizada
+                            # por la recuperación de envíos.
+                            IntentoEntregaImagen.objects.filter(
+                                pk=entrega_imagen.pk,
+                            ).update(
+                                estado=(
+                                    IntentoEntregaImagen
+                                    .Estado.INCIERTA
+                                ),
+                            )
+
+                            futuro_limpieza = executor.submit(
+                                conexion_limpieza,
+                            )
+
+                            self.assertTrue(
+                                limpieza_iniciada.wait(timeout=10),
+                                "La limpieza no inició su bloqueo.",
+                            )
+
+                            # La limpieza debe permanecer esperando.
+                            with self.assertRaises(
+                                FutureTimeoutError,
+                            ):
+                                futuro_limpieza.result(
+                                    timeout=0.5,
+                                )
+
+                            self.assertTrue(
+                                ruta_original.exists(),
+                            )
+
+                            self.assertTrue(
+                                ruta_procesada.exists(),
+                            )
+
+                        finally:
+                            liberar_lectura.set()
+
+                        contenido, nombre = (
+                            futuro_lectura.result(timeout=10)
+                        )
+
+                        eliminados = (
+                            futuro_limpieza.result(timeout=10)
+                        )
+
+                self.assertEqual(
+                    contenido,
+                    contenido_esperado,
+                )
+
+                self.assertEqual(
+                    nombre,
+                    nombre_procesada,
+                )
+
+                self.assertEqual(eliminados, 2)
+
+                self.assertFalse(ruta_original.exists())
+                self.assertFalse(ruta_procesada.exists())
+
+                paquete.refresh_from_db()
+                imagen.refresh_from_db()
+                entrega_imagen.refresh_from_db()
+                pago.refresh_from_db()
+
+                self.assertFalse(paquete.imagen_original)
+                self.assertFalse(imagen.imagen_procesada)
+
+                self.assertEqual(
+                    entrega_imagen.estado,
+                    IntentoEntregaImagen.Estado.INCIERTA,
+                )
+
+                self.assertEqual(
+                    paquete.estado,
+                    PaqueteImagen.EstadoPaquete.CERRADO,
+                )
+
+                self.assertEqual(
+                    paquete.estado_credito,
+                    PaqueteImagen.EstadoCredito.CONSUMIDO,
+                )
+
+                self.assertEqual(pago.creditos_usados, 1)
+                self.assertEqual(pago.creditos_reservados, 0)

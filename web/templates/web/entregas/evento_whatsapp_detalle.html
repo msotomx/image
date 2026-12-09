@@ -1,0 +1,178 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de evento WhatsApp | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+
+        <h3>Evento WhatsApp #{{ evento.pk }}</h3>
+
+        <a href="{% url 'web:eventos_whatsapp_lista' %}"
+           class="btn btn-outline-secondary">
+            Volver a eventos
+        </a>
+
+    </div>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+
+                <div class="card-header fw-bold">
+                    Información del evento
+                </div>
+
+                <div class="card-body">
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-5">Tipo</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.get_tipo_display }}
+                        </dd>
+
+                        <dt class="col-sm-5">Teléfono</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.telefono|default:"—" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Identificador de mensaje</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ evento.mensaje_id }}
+                        </dd>
+
+                        <dt class="col-sm-5">Estado informado por Meta</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.estado_mensaje|default:"No aplica" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha de recepción</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.fecha_recepcion|date:"d/m/Y H:i:s" }}
+                        </dd>
+
+                    </dl>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+
+                <div class="card-header fw-bold">
+                    Procesamiento interno
+                </div>
+
+                <div class="card-body">
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-5">Estado</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.get_estado_procesamiento_display }}
+                        </dd>
+
+                        <dt class="col-sm-5">Intentos</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.intentos_procesamiento }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha de procesamiento</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.fecha_procesamiento|date:"d/m/Y H:i:s"|default:"—" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Último intento</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.fecha_ultimo_intento|date:"d/m/Y H:i:s"|default:"—" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Próximo intento registrado</dt>
+                        <dd class="col-sm-7">
+                            {{ evento.fecha_proximo_intento|date:"d/m/Y H:i:s"|default:"—" }}
+                        </dd>
+
+                    </dl>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    {% if evento.mensaje_error %}
+
+        <div class="alert alert-danger">
+            <h5>Error registrado</h5>
+
+            <div class="text-break">
+                {{ evento.mensaje_error|linebreaksbr }}
+            </div>
+        </div>
+
+    {% endif %}
+
+    <div class="card mb-4">
+
+        <div class="card-header fw-bold">
+            Entrega asociada
+        </div>
+
+        <div class="card-body">
+
+            {% if evento.tipo == "ESTADO" and evento.intento_entrega_id %}
+
+                <dl class="row">
+
+                    <dt class="col-md-3">Código de operación</dt>
+                    <dd class="col-md-9 text-break">
+                        {{ evento.codigo_proceso }}
+                    </dd>
+
+                    <dt class="col-md-3">Intento de entrega</dt>
+                    <dd class="col-md-9">
+                        #{{ evento.intento_entrega_id }}
+                    </dd>
+
+                    <dt class="col-md-3">Registro de fotografía</dt>
+                    <dd class="col-md-9">
+                        #{{ evento.entrega_imagen_id }}
+                    </dd>
+
+                </dl>
+
+                <a href="{% url 'web:entrega_whatsapp_detalle' evento.intento_entrega_id %}"
+                   class="btn btn-outline-primary">
+                    Consultar entrega
+                </a>
+
+            {% elif evento.tipo == "MENSAJE" %}
+
+                <p class="text-muted mb-0">
+                    Este evento corresponde a un mensaje entrante.
+                    No representa una confirmación de entrega.
+                </p>
+
+            {% else %}
+
+                <p class="text-muted mb-0">
+                    No se encontró una entrega asociada al identificador
+                    de mensaje de este evento.
+                </p>
+
+            {% endif %}
+
+        </div>
+    </div>
+
+    <div class="alert alert-secondary">
+        Consulta exclusivamente informativa.
+        Esta pantalla no modifica estados ni ejecuta reintentos.
+    </div>
+
+</div>
+{% endblock %}

@@ -1,10 +1,11 @@
-from django.db import models
+from django.db import models, router
 from django.db.models import F, Q
 from django.utils import timezone
 from decimal import Decimal
 from django.conf import settings
 from django.core.validators import MinValueValidator
-
+from web.storage import private_media_storage
+from django.core.exceptions import ValidationError
 
 class Estado(models.Model):
     nombre = models.CharField(max_length=50, unique=True)
@@ -37,7 +38,12 @@ class Sector(models.Model):
     email = models.EmailField(blank=True)
     instagram = models.CharField(max_length=120, blank=True)
     direccion = models.TextField(blank=True)
-    ine = models.ImageField(upload_to='sectores/ine/%Y/%m/', blank=True, null=True)
+    ine = models.ImageField(
+        upload_to="sectores/ine/%Y/%m/",
+        storage=private_media_storage,
+        blank=True,
+        null=True,
+    )
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['ciudad', 'nombre'], name='uq_sector_ciudad_nombre')]
@@ -51,7 +57,13 @@ class Sector(models.Model):
 
 
 class UnidadVenta(models.Model):
-    sector = models.ForeignKey(Sector, on_delete=models.PROTECT, related_name='unidades_venta')
+
+    sector = models.ForeignKey(
+        Sector,
+        on_delete=models.PROTECT,
+        related_name="unidades_venta",
+    )
+
     usuario = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -60,12 +72,81 @@ class UnidadVenta(models.Model):
         related_name="unidad_venta",
         verbose_name="Usuario de la Unidad de Venta",
     )
+
     nombre = models.CharField(max_length=160)
+
     whatsapp = models.CharField(max_length=25)
+
     comentarios = models.TextField(blank=True)
 
+    activo = models.BooleanField(
+        default=True,
+        db_index=True,
+        verbose_name="Activo",
+        help_text=(
+            "Indica si la Unidad de Venta "
+            "puede solicitar el procesamiento de fotografías."
+        ),
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sector", "nombre"],
+                name="uq_unidad_venta_sector_nombre",
+                violation_error_message=(
+                    "Ya existe una Unidad de Venta "
+                    "con este nombre en el Sector seleccionado."
+                ),
+            ),
+        ]
+
+    def _validar_sector_inmutable(self, *, using=None):
+
+        if self.pk is None:
+            return
+
+        using = using or router.db_for_write(
+            type(self),
+            instance=self,
+        )
+
+        sector_original_id = (
+            type(self)._base_manager
+            .using(using)
+            .filter(pk=self.pk)
+            .values_list("sector_id", flat=True)
+            .first()
+        )
+
+        if (
+            sector_original_id is not None
+            and self.sector_id != sector_original_id
+        ):
+
+            raise ValidationError({
+                "sector": (
+                    "No se permite cambiar el Sector "
+                    "de una Unidad de Venta existente."
+                ),
+            })
+
+    def clean(self):
+
+        super().clean()
+
+        self._validar_sector_inmutable()
+
+    def save(self, *args, **kwargs):
+
+        self._validar_sector_inmutable(
+            using=kwargs.get("using"),
+        )
+
+        return super().save(*args, **kwargs)
+
     def __str__(self):
-        return f'{self.nombre} ({self.sector.nombre})'
+        return f"{self.nombre} ({self.sector.nombre})"
 
 
 class Precio(models.Model):
@@ -80,6 +161,11 @@ class Precio(models.Model):
 
 
 class Pago(models.Model):
+    class FormaPago(models.TextChoices):
+        TRANSFERENCIA = "TRANSFERENCIA", "Transferencia SPEI"
+        DEPOSITO = "DEPOSITO", "Depósito bancario"
+        EFECTIVO = "EFECTIVO", "Efectivo"
+
     codigo_pago = models.CharField(max_length=40, unique=True)
     sector = models.ForeignKey(Sector, on_delete=models.PROTECT, related_name='pagos')
     anio = models.PositiveSmallIntegerField()
@@ -97,6 +183,93 @@ class Pago(models.Model):
         help_text="Indica que todos los créditos del pago fueron utilizados."
     )
 
+    # Datos del pago
+    forma_pago = models.CharField(
+        max_length=15,
+        choices=FormaPago.choices,
+        null=True,
+        blank=True,
+        verbose_name="Forma de pago",
+    )
+
+    referencia_pago = models.CharField(
+        max_length=150,
+        null=True,
+        blank=True,
+        unique=True,
+        verbose_name="Referencia del pago",
+    )
+
+    observaciones = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Observaciones",
+    )
+
+    # Auditoría del registro
+    registrado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="pagos_registrados",
+        verbose_name="Registrado por",
+    )
+
+    fecha_registro = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="Fecha de registro",
+    )
+
+    # Prevención de registros duplicados
+    clave_idempotencia = models.UUIDField(
+        null=True,
+        blank=True,
+        unique=True,
+        editable=False,
+    )
+
+    # Cancelación del pago
+    cancelado = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name="Pago cancelado",
+    )
+
+    fecha_cancelacion = models.DateTimeField(
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="Fecha de cancelación",
+    )
+
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="pagos_cancelados",
+        verbose_name="Cancelado por",
+    )
+
+    motivo_cancelacion = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Motivo de cancelación",
+    )
+
+    # Reposición de pagos
+    pago_origen = models.OneToOneField(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="pago_reposicion",
+        verbose_name="Pago original",
+    )
+
     class Meta:
         constraints = [
             models.CheckConstraint(
@@ -112,8 +285,113 @@ class Pago(models.Model):
                     )
                 ),
                 name="ck_pago_consumo"
-            )
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    importe_pagado__gt=0,
+                    precio_unitario__gt=0,
+                ),
+                name="ck_pago_importes"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(forma_pago__isnull=True)
+                    | Q(forma_pago__in=[
+                        "TRANSFERENCIA",
+                        "DEPOSITO",
+                        "EFECTIVO",
+                    ])
+                ),
+                name="ck_pago_forma"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(forma_pago__isnull=True)
+                    | Q(forma_pago="EFECTIVO")
+                    | (
+                        Q(referencia_pago__isnull=False)
+                        & ~Q(referencia_pago="")
+                    )
+                ),
+                name="ck_pago_referencia"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(forma_pago__isnull=True)
+                    | Q(
+                        registrado_por__isnull=False,
+                        fecha_registro__isnull=False,
+                        clave_idempotencia__isnull=False,
+                    )
+                ),
+                name="ck_pago_registro"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        cancelado=False,
+                        fecha_cancelacion__isnull=True,
+                        cancelado_por__isnull=True,
+                        motivo_cancelacion="",
+                    )
+                    | (
+                        Q(
+                            cancelado=True,
+                            fecha_cancelacion__isnull=False,
+                            cancelado_por__isnull=False,
+                            creditos_usados=0,
+                            creditos_reservados=0,
+                        )
+                        & ~Q(motivo_cancelacion="")
+                    )
+                ),
+                name="ck_pago_cancelacion"
+            ),
         ]
+
+    def _validar_sector_inmutable(self, *, using=None):
+
+        if self.pk is None:
+            return
+
+        using = using or router.db_for_write(
+            type(self),
+            instance=self,
+        )
+
+        sector_original_id = (
+            type(self)._base_manager
+            .using(using)
+            .filter(pk=self.pk)
+            .values_list("sector_id", flat=True)
+            .first()
+        )
+
+        if (
+            sector_original_id is not None
+            and self.sector_id != sector_original_id
+        ):
+
+            raise ValidationError({
+                "sector": (
+                    "No se permite cambiar el Sector "
+                    "propietario de un Pago registrado."
+                ),
+            })
+
+    def clean(self):
+
+        super().clean()
+
+        self._validar_sector_inmutable()
+
+    def save(self, *args, **kwargs):
+
+        self._validar_sector_inmutable(
+            using=kwargs.get("using"),
+        )
+
+        return super().save(*args, **kwargs)
 
     @property
     def creditos_disponibles(self):
@@ -208,6 +486,28 @@ class PaqueteImagen(models.Model):
         null=True,
         blank=True,
         verbose_name="Fecha de fin de procesamiento",
+    )
+
+    fecha_liberacion_credito = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_index=True,
+        editable=False,
+        verbose_name="Fecha de liberación del crédito",
+    )
+
+    token_procesamiento = models.UUIDField(
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="Token de procesamiento",
+    )
+
+    lease_procesamiento_hasta = models.DateTimeField(
+        null=True,
+        blank=True,
+        db_index=True,
+        verbose_name="Vencimiento del permiso de procesamiento",
     )
 
     class Meta:
@@ -582,4 +882,220 @@ class IntentoEntregaImagen(models.Model):
             f"{self.intento_id} - "
             f"{self.imagen.codigo_imagen} - "
             f"{self.estado}"
+        )
+
+class IntentoProcesamiento(models.Model):
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente"
+        EN_PROCESO = "EN_PROCESO", "En proceso"
+        EXITOSO = "EXITOSO", "Exitoso"
+        ERROR = "ERROR", "Error"
+        TIMEOUT = "TIMEOUT", "Tiempo agotado"
+        INTERRUMPIDO = "INTERRUMPIDO", "Interrumpido"
+
+    class OrigenCancelacion(models.TextChoices):
+        ADMINISTRATIVA = "ADMINISTRATIVA", "Administrativa"
+        AUTOMATICA = "AUTOMATICA", "Automática"
+
+    codigo_proceso = models.CharField(
+        max_length=40,
+        db_index=True,
+    )
+
+    numero_intento = models.PositiveIntegerField()
+
+    token_procesamiento = models.UUIDField(
+        null=True,
+        blank=True,
+        unique=True,
+        editable=False,
+    )
+
+    estado = models.CharField(
+        max_length=16,
+        choices=Estado.choices,
+        default=Estado.EN_PROCESO,
+    )
+
+    fecha_creacion = models.DateTimeField(
+        default=timezone.now,
+    )
+
+    fecha_inicio = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    fecha_fin = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    tipo_error = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+    )
+
+    mensaje_error = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    autorizado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="intentos_procesamiento_autorizados",
+        null=True,
+        blank=True,
+    )
+
+    fecha_autorizacion = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    motivo_autorizacion = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    cancelado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="procesamientos_cancelados",
+        null=True,
+        blank=True,
+    )
+
+    origen_cancelacion = models.CharField(
+        max_length=16,
+        choices=OrigenCancelacion.choices,
+        blank=True,
+        default="",
+    )
+
+    fecha_cancelacion = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    motivo_cancelacion = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        ordering = ["numero_intento", "pk"]
+
+        verbose_name = "Intento de procesamiento"
+        verbose_name_plural = "Intentos de procesamiento"
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["codigo_proceso", "numero_intento"],
+                name="uq_proceso_intento",
+            ),
+            models.CheckConstraint(
+                condition=Q(numero_intento__gte=1),
+                name="ck_proc_intento_numero",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        estado="PENDIENTE",
+                        autorizado_por__isnull=False,
+                        token_procesamiento__isnull=True,
+                        fecha_inicio__isnull=True,
+                        fecha_fin__isnull=True,
+                    )
+                    | Q(
+                        estado="EN_PROCESO",
+                        token_procesamiento__isnull=False,
+                        fecha_inicio__isnull=False,
+                        fecha_fin__isnull=True,
+                    )
+                    | Q(
+                        estado__in=[
+                            "EXITOSO",
+                            "ERROR",
+                            "TIMEOUT",
+                            "INTERRUMPIDO",
+                        ],
+                        token_procesamiento__isnull=False,
+                        fecha_inicio__isnull=False,
+                        fecha_fin__isnull=False,
+                    )
+                ),
+                name="ck_proc_intento_ciclo",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        autorizado_por__isnull=True,
+                        fecha_autorizacion__isnull=True,
+                        motivo_autorizacion="",
+                    )
+                    | (
+                        Q(
+                            autorizado_por__isnull=False,
+                            fecha_autorizacion__isnull=False,
+                        )
+                        & ~Q(motivo_autorizacion="")
+                    )
+                ),
+                name="ck_proc_intento_autorizacion",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        origen_cancelacion="",
+                        cancelado_por__isnull=True,
+                        fecha_cancelacion__isnull=True,
+                        motivo_cancelacion="",
+                    )
+                    | (
+                        Q(
+                            estado__in=[
+                                "ERROR",
+                                "TIMEOUT",
+                                "INTERRUMPIDO",
+                            ],
+                            origen_cancelacion="ADMINISTRATIVA",
+                            cancelado_por__isnull=False,
+                            fecha_cancelacion__isnull=False,
+                        )
+                        & ~Q(motivo_cancelacion="")
+                    )
+                    | (
+                        Q(
+                            estado__in=[
+                                "ERROR",
+                                "TIMEOUT",
+                                "INTERRUMPIDO",
+                            ],
+                            origen_cancelacion="AUTOMATICA",
+                            cancelado_por__isnull=True,
+                            fecha_cancelacion__isnull=False,
+                        )
+                        & ~Q(motivo_cancelacion="")
+                    )
+                ),
+                name="ck_proc_intento_cancelacion",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(fecha_fin__isnull=True)
+                    | Q(fecha_fin__gte=F("fecha_inicio"))
+                ),
+                name="ck_proc_intento_fechas",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.codigo_proceso} - "
+            f"Intento {self.numero_intento} - "
+            f"{self.get_estado_display()}"
         )

@@ -1,0 +1,1000 @@
+<section class="mb-5" id="dashboard-admin">
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center mb-3">
+
+        <div>
+            <h4 class="mb-1">
+                Panel de control administrativo
+            </h4>
+
+            <p class="text-muted small mb-0">
+                Indicadores comerciales, financieros y operativos.
+            </p>
+        </div>
+
+        {% if dashboard %}
+            <small class="text-muted">
+                Actualizado:
+                {{ dashboard.fecha_consulta|date:"d/m/Y H:i" }}
+            </small>
+        {% endif %}
+
+    </div>
+
+    <!-- FILTROS -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-body-tertiary">
+            <strong>Filtros de consulta</strong>
+        </div>
+
+        <div class="card-body">
+
+            <form method="get" id="form-dashboard">
+
+                {% if formulario_dashboard.non_field_errors %}
+                    <div class="alert alert-danger">
+                        {{ formulario_dashboard.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="row g-3">
+
+                    <div class="col-12 col-md-4">
+
+                        <label class="form-label"
+                               for="{{ formulario_dashboard.ciudad.id_for_label }}">
+                            Ciudad
+                        </label>
+
+                        {{ formulario_dashboard.ciudad }}
+
+                        {% for error in formulario_dashboard.ciudad.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                    </div>
+
+                    <div class="col-12 col-md-4">
+
+                        <label class="form-label"
+                               for="{{ formulario_dashboard.sector.id_for_label }}">
+                            Sector
+                        </label>
+
+                        {{ formulario_dashboard.sector }}
+
+                        {% for error in formulario_dashboard.sector.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                    </div>
+
+                    <div class="col-12 col-md-4">
+
+                        <label class="form-label"
+                               for="{{ formulario_dashboard.periodo.id_for_label }}">
+                            Periodo
+                        </label>
+
+                        {{ formulario_dashboard.periodo }}
+
+                        {% for error in formulario_dashboard.periodo.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                    </div>
+
+                </div>
+
+                <div class="row g-3 mt-1"
+                     id="dashboard-fechas-personalizadas">
+
+                    <div class="col-12 col-md-6">
+
+                        <label class="form-label"
+                               for="{{ formulario_dashboard.fecha_desde.id_for_label }}">
+                            Fecha desde
+                        </label>
+
+                        {{ formulario_dashboard.fecha_desde }}
+
+                        {% for error in formulario_dashboard.fecha_desde.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                    </div>
+
+                    <div class="col-12 col-md-6">
+
+                        <label class="form-label"
+                               for="{{ formulario_dashboard.fecha_hasta.id_for_label }}">
+                            Fecha hasta
+                        </label>
+
+                        {{ formulario_dashboard.fecha_hasta }}
+
+                        {% for error in formulario_dashboard.fecha_hasta.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                    </div>
+
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Aplicar filtros
+                    </button>
+
+                    <a href="{% url 'web:inicio' %}"
+                       class="btn btn-outline-secondary">
+                        Limpiar filtros
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    {% if dashboard %}
+
+    <!-- PERIODO CONSULTADO -->
+
+    <div class="alert alert-light border small mb-4">
+
+        <strong>Periodo consultado:</strong>
+
+        {{ formulario_dashboard.cleaned_data.fecha_desde|date:"d/m/Y" }}
+
+        al
+
+        {{ formulario_dashboard.cleaned_data.fecha_hasta|date:"d/m/Y" }}
+
+        <div class="text-muted mt-1">
+            El periodo aplica a ingresos y operaciones.
+            Los saldos y las alertas corresponden a la situación actual.
+        </div>
+
+    </div>
+
+    <!-- ESTRUCTURA COMERCIAL -->
+
+    {% with estructura=dashboard.estructura_comercial %}
+
+    <h5 class="mb-3">Estructura comercial</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-6 col-lg">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Ciudades</div>
+                    <div class="fs-2 fw-bold">
+                        {{ estructura.total_ciudades }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Sectores</div>
+                    <div class="fs-2 fw-bold">
+                        {{ estructura.total_sectores }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">
+                        Unidades de Venta
+                    </div>
+                    <div class="fs-2 fw-bold">
+                        {{ estructura.total_unidades }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">
+                        Unidades activas
+                    </div>
+                    <div class="fs-2 fw-bold text-success">
+                        {{ estructura.unidades_activas }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">
+                        Unidades inactivas
+                    </div>
+                    <div class="fs-2 fw-bold text-secondary">
+                        {{ estructura.unidades_inactivas }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    {% endwith %}
+
+    <!-- BALANCE DE CREDITOS -->
+
+    {% with balance=dashboard.balance_creditos %}
+
+    <h5 class="mb-3">Balance actual de créditos</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-6 col-lg-3">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Asignados</div>
+                    <div class="fs-2 fw-bold">
+                        {{ balance.creditos_asignados }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg-3">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Consumidos</div>
+                    <div class="fs-2 fw-bold">
+                        {{ balance.creditos_consumidos }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg-3">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Reservados</div>
+                    <div class="fs-2 fw-bold text-warning">
+                        {{ balance.creditos_reservados }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-lg-3">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Disponibles</div>
+
+                    <div class="fs-2 fw-bold
+                        {% if balance.creditos_disponibles < 0 %}
+                            text-danger
+                        {% elif balance.creditos_disponibles == 0 %}
+                            text-warning
+                        {% else %}
+                            text-success
+                        {% endif %}">
+
+                        {{ balance.creditos_disponibles }}
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    {% endwith %}
+
+    <!-- INGRESOS DEL PERIODO -->
+
+    {% with ingresos=dashboard.ingresos_periodo %}
+
+    <div class="d-flex justify-content-between
+                align-items-center mb-3">
+
+        <h5 class="mb-0">Ingresos del periodo</h5>
+
+        <a href="{% url 'web:pagos_lista' %}"
+           class="btn btn-sm btn-outline-primary">
+            Consultar pagos
+        </a>
+
+    </div>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-12 col-md-4">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">
+                        Ingresos reales (MXN)
+                    </div>
+                    <div class="fs-2 fw-bold text-success">
+                        ${{ ingresos.importe_real|floatformat:"2g" }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-md-4">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">Pagos reales</div>
+                    <div class="fs-2 fw-bold">
+                        {{ ingresos.total_pagos }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="col-6 col-md-4">
+
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <div class="text-muted small">
+                        Créditos adquiridos
+                    </div>
+                    <div class="fs-2 fw-bold">
+                        {{ ingresos.creditos_adquiridos }}
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    {% endwith %}
+
+    <!-- OPERACIONES DEL PERIODO -->
+
+    {% with operaciones=dashboard.operaciones_periodo %}
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header bg-body-tertiary
+                    d-flex flex-wrap justify-content-between
+                    align-items-center gap-2">
+
+            <strong>Operaciones del periodo</strong>
+
+            <a href="{% url 'web:historial_operaciones' %}"
+               class="btn btn-sm btn-outline-primary">
+                Consultar operaciones
+            </a>
+
+        </div>
+
+        <div class="card-body">
+
+            <div class="text-muted small">Total de operaciones</div>
+
+            <div class="display-6 fw-bold mb-3">
+                {{ operaciones.total_operaciones }}
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table table-sm align-middle mb-0">
+
+                    <thead>
+                        <tr>
+                            <th>Estado actual</th>
+                            <th class="text-end">Operaciones</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        <tr>
+                            <td>Recibidas</td>
+                            <td class="text-end">
+                                {{ operaciones.recibido }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>Procesando</td>
+                            <td class="text-end">
+                                {{ operaciones.procesando }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>Listas para seleccionar</td>
+                            <td class="text-end text-primary fw-bold">
+                                {{ operaciones.listo }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>Cerradas</td>
+                            <td class="text-end text-success fw-bold">
+                                {{ operaciones.cerrado }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>Canceladas</td>
+                            <td class="text-end text-secondary">
+                                {{ operaciones.cancelado }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>Error</td>
+                            <td class="text-end
+                                {% if operaciones.error %}
+                                    text-danger fw-bold
+                                {% endif %}">
+                                {{ operaciones.error }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>Inconsistentes</td>
+                            <td class="text-end
+                                {% if operaciones.inconsistente %}
+                                    text-danger fw-bold
+                                {% endif %}">
+                                {{ operaciones.inconsistente }}
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    {% endwith %}
+
+    <!-- ALERTAS OPERATIVAS -->
+
+    <h5 class="mb-1">Alertas operativas actuales</h5>
+
+    <p class="small text-muted mb-3">
+        Las alertas identificadas como globales no aplican
+        filtros de Ciudad, Sector ni periodo.
+    </p>
+
+    <div class="row g-3 mb-4">
+
+        <!-- ALERTAS DE CREDITOS -->
+
+        {% with alertas=dashboard.alertas_operativas.creditos %}
+
+        <div class="col-12 col-lg-6">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-header bg-body-tertiary">
+                    <strong>Créditos</strong>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>Sectores sin créditos disponibles</span>
+
+                        <span class="fw-bold
+                            {% if alertas.total_sectores_sin_creditos %}
+                                text-warning
+                            {% else %}
+                                text-success
+                            {% endif %}">
+                            {{ alertas.total_sectores_sin_creditos }}
+                        </span>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-3">
+
+                        <span>Sectores con saldo negativo</span>
+
+                        <span class="fw-bold
+                            {% if alertas.total_sectores_saldo_negativo %}
+                                text-danger
+                            {% else %}
+                                text-success
+                            {% endif %}">
+                            {{ alertas.total_sectores_saldo_negativo }}
+                        </span>
+
+                    </div>
+
+                    {% if alertas.sectores_sin_creditos %}
+
+                        <div class="table-responsive">
+
+                            <table class="table table-sm mb-0">
+
+                                <thead>
+                                    <tr>
+                                        <th>Sector</th>
+                                        <th class="text-end">Saldo</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody>
+
+                                    {% for sector_alerta in alertas.sectores_sin_creditos %}
+
+                                        <tr>
+
+                                            <td>
+                                                {{ sector_alerta.sector_nombre }}
+                                            </td>
+
+                                            <td class="text-end fw-bold
+                                                {% if sector_alerta.creditos_disponibles < 0 %}
+                                                    text-danger
+                                                {% else %}
+                                                    text-warning
+                                                {% endif %}">
+
+                                                {{ sector_alerta.creditos_disponibles }}
+
+                                            </td>
+
+                                        </tr>
+
+                                    {% endfor %}
+
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                    {% else %}
+
+                        <div class="text-success small">
+                            No se detectaron sectores sin créditos.
+                        </div>
+
+                    {% endif %}
+
+                </div>
+
+                <div class="card-footer bg-transparent">
+
+                    <a href="{% url 'web:pagos_lista' %}"
+                       class="btn btn-sm btn-outline-primary">
+                        Consultar pagos
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        {% endwith %}
+
+        <!-- ALERTAS DE INCIDENCIAS -->
+
+        {% with alertas=dashboard.alertas_operativas.incidencias %}
+
+        <div class="col-12 col-lg-6">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-header bg-body-tertiary">
+                    <strong>Incidencias de procesamiento</strong>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Total de incidencias</span>
+                        <strong>{{ alertas.total_incidencias }}</strong>
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Suspensiones válidas</span>
+                        <strong>{{ alertas.suspensiones_validas }}</strong>
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+                        <span>Suspensiones vigentes</span>
+                        <strong>{{ alertas.suspensiones_vigentes }}</strong>
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>
+                            Próximas a vencer
+                            ({{ dashboard.minutos_alerta_vencimiento }} min)
+                        </span>
+
+                        <strong class="{% if alertas.proximas_a_vencer %}text-warning{% endif %}">
+                            {{ alertas.proximas_a_vencer }}
+                        </strong>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>Vencidas</span>
+
+                        <strong class="{% if alertas.vencidas %}text-danger{% endif %}">
+                            {{ alertas.vencidas }}
+                        </strong>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+
+                        <span>Incidencias irregulares</span>
+
+                        <strong class="{% if alertas.incidencias_irregulares %}text-danger{% endif %}">
+                            {{ alertas.incidencias_irregulares }}
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                <div class="card-footer bg-transparent">
+
+                    <a href="{% url 'web:incidencias_lista' %}"
+                       class="btn btn-sm btn-outline-primary">
+                        Consultar incidencias
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        {% endwith %}
+
+        <!-- ALERTAS WHATSAPP -->
+
+        {% with alertas=dashboard.alertas_operativas.entregas %}
+
+        <div class="col-12 col-lg-6">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-header bg-body-tertiary">
+                    <strong>Entregas WhatsApp</strong>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>Intentos con error</span>
+
+                        <strong class="{% if alertas.intentos_error %}text-danger{% endif %}">
+                            {{ alertas.intentos_error }}
+                        </strong>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>Intentos con imágenes en error</span>
+
+                        <strong class="{% if alertas.intentos_imagenes_error %}text-danger{% endif %}">
+                            {{ alertas.intentos_imagenes_error }}
+                        </strong>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-3">
+
+                        <span>Intentos con imágenes inciertas</span>
+
+                        <strong class="{% if alertas.intentos_imagenes_inciertas %}text-warning{% endif %}">
+                            {{ alertas.intentos_imagenes_inciertas }}
+                        </strong>
+
+                    </div>
+
+                    <hr>
+
+                    <div class="small text-muted mb-2">
+                        Integridad de entregas — Global
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>Intentos inconsistentes</span>
+
+                        <strong class="{% if alertas.intentos_inconsistentes %}text-danger{% endif %}">
+                            {{ alertas.intentos_inconsistentes }}
+                        </strong>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+
+                        <span>Intentos sin operación</span>
+
+                        <strong class="{% if alertas.intentos_sin_operacion %}text-danger{% endif %}">
+                            {{ alertas.intentos_sin_operacion }}
+                        </strong>
+
+                    </div>
+
+                </div>
+
+                <div class="card-footer bg-transparent">
+
+                    <a href="{% url 'web:entregas_whatsapp_lista' %}"
+                       class="btn btn-sm btn-outline-primary">
+                        Consultar entregas
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        {% endwith %}
+
+        <!-- REVISION ADMINISTRATIVA GLOBAL -->
+
+        {% with alertas=dashboard.alertas_operativas.entregas_pendientes_revision %}
+
+        <div class="col-12 col-lg-6">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-header bg-body-tertiary">
+
+                    <strong>Entregas pendientes de revisión</strong>
+
+                    <span class="small text-muted">
+                        — Global
+                    </span>
+
+                </div>
+
+                <div class="card-body">
+
+                    <div class="text-muted small">
+                        Total pendiente de revisión
+                    </div>
+
+                    <div class="fs-2 fw-bold mb-3
+                        {% if alertas.total %}
+                            text-warning
+                        {% else %}
+                            text-success
+                        {% endif %}">
+
+                        {{ alertas.total }}
+
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-2">
+
+                        <span>Tiempo excedido</span>
+
+                        <strong>{{ alertas.tiempo_excedido }}</strong>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+
+                        <span>Sin fecha de inicio</span>
+
+                        <strong>{{ alertas.sin_fecha_inicio }}</strong>
+
+                    </div>
+
+                </div>
+
+                <div class="card-footer bg-transparent">
+
+                    <a href="{% url 'web:entregas_pendientes_revision' %}"
+                       class="btn btn-sm btn-outline-primary">
+                        Consultar pendientes
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        {% endwith %}
+
+    </div>
+
+    {% else %}
+
+        <div class="alert alert-warning">
+            No fue posible generar los indicadores.
+            Revisa los filtros seleccionados.
+        </div>
+
+    {% endif %}
+
+</section>
+
+<!-- RELACION CIUDAD - SECTOR -->
+
+<div id="dashboard-sectores-datos" hidden>
+
+    {% for sector_opcion in formulario_dashboard.fields.sector.queryset %}
+
+        <span data-sector-id="{{ sector_opcion.pk }}"
+              data-ciudad-id="{{ sector_opcion.ciudad_id }}">
+        </span>
+
+    {% endfor %}
+
+</div>
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const formulario = document.getElementById("form-dashboard");
+
+    if (!formulario) {
+        return;
+    }
+
+    const ciudad = formulario.querySelector('[name="ciudad"]');
+    const sector = formulario.querySelector('[name="sector"]');
+    const periodo = formulario.querySelector('[name="periodo"]');
+
+    const fechaDesde = formulario.querySelector('[name="fecha_desde"]');
+    const fechaHasta = formulario.querySelector('[name="fecha_hasta"]');
+
+    const contenedorFechas = document.getElementById(
+        "dashboard-fechas-personalizadas"
+    );
+
+    const datosSectores = document.querySelectorAll(
+        "#dashboard-sectores-datos [data-sector-id]"
+    );
+
+    const ciudadPorSector = new Map();
+
+    datosSectores.forEach(function (elemento) {
+
+        ciudadPorSector.set(
+            elemento.dataset.sectorId,
+            elemento.dataset.ciudadId
+        );
+
+    });
+
+    const opcionesSector = Array.from(sector.options).map(
+        function (opcion) {
+            return opcion.cloneNode(true);
+        }
+    );
+
+    function actualizarSectores(conservarSeleccionInvalida = false) {
+
+        const ciudadSeleccionada = ciudad.value;
+        const sectorSeleccionado = sector.value;
+
+        sector.replaceChildren();
+
+        opcionesSector.forEach(function (opcion) {
+
+            const perteneceCiudad = (
+                !opcion.value ||
+                !ciudadSeleccionada ||
+                ciudadPorSector.get(opcion.value) === ciudadSeleccionada
+            );
+
+            const conservarSeleccion = (
+                conservarSeleccionInvalida &&
+                opcion.value === sectorSeleccionado
+            );
+
+            if (perteneceCiudad || conservarSeleccion) {
+                sector.appendChild(opcion.cloneNode(true));
+            }
+
+        });
+
+        const seleccionExiste = Array.from(sector.options).some(
+            function (opcion) {
+                return opcion.value === sectorSeleccionado;
+            }
+        );
+
+        sector.value = seleccionExiste ? sectorSeleccionado : "";
+
+    }
+
+    function actualizarPeriodo() {
+
+        const personalizado = (
+            periodo.value === "PERSONALIZADO"
+        );
+
+        contenedorFechas.classList.toggle(
+            "d-none",
+            !personalizado
+        );
+
+        fechaDesde.disabled = !personalizado;
+        fechaHasta.disabled = !personalizado;
+
+        fechaDesde.required = personalizado;
+        fechaHasta.required = personalizado;
+
+    }
+
+    ciudad.addEventListener("change", function () {
+        actualizarSectores();
+    });
+
+    periodo.addEventListener("change", actualizarPeriodo);
+
+    actualizarSectores(true);
+    actualizarPeriodo();
+
+});
+
+</script>

@@ -1,0 +1,166 @@
+{% extends "web/catalogos/formulario.html" %}
+
+{% block content %}
+
+{{ block.super }}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const estado = document.getElementById("id_estado");
+    const ciudad = document.getElementById("id_ciudad");
+
+    if (!estado || !ciudad) {
+        return;
+    }
+
+    // En edición ambos campos permanecen bloqueados.
+    if (estado.disabled) {
+        return;
+    }
+
+    const urlBase =
+        "{% url 'web:ciudades_por_estado' 0 %}";
+
+    let controlador = null;
+
+    function limpiarCiudades(mensaje) {
+
+        ciudad.replaceChildren(
+            new Option(mensaje, "")
+        );
+
+        ciudad.disabled = true;
+    }
+
+    async function cargarCiudades(ciudadSeleccionada = "") {
+
+        if (controlador) {
+            controlador.abort();
+        }
+
+        const estadoId = estado.value;
+
+        if (!estadoId) {
+
+            limpiarCiudades(
+                "Seleccione primero un Estado"
+            );
+
+            return;
+        }
+
+        const solicitud = new AbortController();
+
+        controlador = solicitud;
+
+        limpiarCiudades("Cargando Ciudades...");
+
+        const url = urlBase.replace(
+            "/0/",
+            "/" + encodeURIComponent(estadoId) + "/"
+        );
+
+        try {
+
+            const respuesta = await fetch(url, {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store",
+                signal: solicitud.signal,
+                headers: {
+                    "Accept": "application/json"
+                }
+            });
+
+            if (!respuesta.ok) {
+                throw new Error(
+                    "No fue posible consultar las Ciudades."
+                );
+            }
+
+            const datos = await respuesta.json();
+
+            if (
+                solicitud.signal.aborted ||
+                estado.value !== estadoId
+            ) {
+                return;
+            }
+
+            if (!Array.isArray(datos.ciudades)) {
+                throw new Error("Respuesta inválida.");
+            }
+
+            if (datos.ciudades.length === 0) {
+
+                limpiarCiudades(
+                    "No hay Ciudades registradas"
+                );
+
+                return;
+            }
+
+            ciudad.replaceChildren(
+                new Option("Seleccione una Ciudad", "")
+            );
+
+            datos.ciudades.forEach(function (registro) {
+
+                ciudad.add(
+                    new Option(
+                        registro.nombre,
+                        String(registro.id)
+                    )
+                );
+
+            });
+
+            ciudad.disabled = false;
+
+            ciudad.value = ciudadSeleccionada;
+
+        } catch (error) {
+
+            if (
+                error.name === "AbortError" ||
+                solicitud.signal.aborted ||
+                estado.value !== estadoId
+            ) {
+                return;
+            }
+
+            limpiarCiudades(
+                "Error al cargar Ciudades"
+            );
+
+        }
+
+    }
+
+    estado.addEventListener("change", function () {
+
+        cargarCiudades();
+
+    });
+
+    // Conservar la Ciudad cuando el formulario
+    // regresa con errores de validación.
+    if (estado.value) {
+
+        cargarCiudades(ciudad.value);
+
+    } else {
+
+        limpiarCiudades(
+            "Seleccione primero un Estado"
+        );
+
+    }
+
+});
+
+</script>
+
+{% endblock %}

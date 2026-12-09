@@ -1,13 +1,57 @@
 from django.db.models import F, Sum, IntegerField
 from django.db.models.functions import Coalesce
+from django.db.models import BigIntegerField
+from django.db.models.functions import Cast
+
 from django.db import transaction
 from django.utils import timezone
+from datetime import timedelta
+from django.conf import settings
 
-from web.models import Imagen, Pago, PaqueteImagen, Sector, UnidadVenta
+from web.models import (
+    Imagen,
+    Pago,
+    PaqueteImagen,
+    Sector,
+    UnidadVenta,
+    IntentoProcesamiento,
+)
+
 
 class CreditosInsuficientesError(Exception):
     """El Sector no tiene créditos disponibles."""
 
+
+class UnidadVentaInactivaError(ValueError):
+    """La Unidad de Venta no puede iniciar nuevas operaciones."""
+
+
+def expresion_creditos_disponibles():
+    """
+    Expresión ORM para calcular los créditos
+    disponibles de un registro de Pago.
+
+    Disponibles = comprados - reservados - usados.
+
+    Convierte los operandos a enteros con signo
+    para evitar errores de aritmética UNSIGNED
+    en MySQL y permitir detectar saldos negativos.
+    """
+
+    return (
+        Cast(
+            F("paquetes_pagados"),
+            output_field=BigIntegerField(),
+        )
+        - Cast(
+            F("creditos_reservados"),
+            output_field=BigIntegerField(),
+        )
+        - Cast(
+            F("creditos_usados"),
+            output_field=BigIntegerField(),
+        )
+    )
 
 def obtener_creditos_disponibles(sector_id: int) -> int:
     """
@@ -22,9 +66,7 @@ def obtener_creditos_disponibles(sector_id: int) -> int:
         .aggregate(
             disponibles=Coalesce(
                 Sum(
-                    F("paquetes_pagados")
-                    - F("creditos_reservados")
-                    - F("creditos_usados"),
+                    expresion_creditos_disponibles(),
                     output_field=IntegerField(),
                 ),
                 0,
@@ -34,6 +76,147 @@ def obtener_creditos_disponibles(sector_id: int) -> int:
     )
 
     return resultado["disponibles"]
+
+def obtener_balance_creditos(
+    *,
+    ciudad_id=None,
+    sector_id=None,
+):
+    """
+    Obtiene el balance operativo acumulado de créditos.
+
+    Permite limitar la consulta por Ciudad y Sector.
+
+    No aplica filtros por fecha ni tipo de pago.
+    No modifica registros.
+    """
+
+    pagos = Pago.objects.all()
+
+    if ciudad_id is not None:
+        pagos = pagos.filter(
+            sector__ciudad_id=ciudad_id,
+        )
+
+    if sector_id is not None:
+        pagos = pagos.filter(
+            sector_id=sector_id,
+        )
+
+    resultado = pagos.aggregate(
+        total_asignados=Sum(
+            "paquetes_pagados",
+            default=0,
+        ),
+
+        total_consumidos=Sum(
+            "creditos_usados",
+            default=0,
+        ),
+
+        total_reservados=Sum(
+            "creditos_reservados",
+            default=0,
+        ),
+
+        total_disponibles=Sum(
+            expresion_creditos_disponibles(),
+            output_field=IntegerField(),
+            default=0,
+        ),
+    )
+
+    return {
+        "creditos_asignados": resultado[
+            "total_asignados"
+        ],
+
+        "creditos_consumidos": resultado[
+            "total_consumidos"
+        ],
+
+        "creditos_reservados": resultado[
+            "total_reservados"
+        ],
+
+        "creditos_disponibles": resultado[
+            "total_disponibles"
+        ],
+    }
+
+def obtener_saldos_sectores(
+    *,
+    ciudad_id=None,
+    sector_id=None,
+):
+    """
+    Obtiene los créditos disponibles de cada Sector.
+
+    Incluye sectores que nunca han recibido pagos.
+
+    No realiza consultas individuales por Sector.
+    No modifica registros.
+    """
+
+    sectores = Sector.objects.all()
+
+    pagos = Pago.objects.all()
+
+    if ciudad_id is not None:
+
+        sectores = sectores.filter(
+            ciudad_id=ciudad_id,
+        )
+
+        pagos = pagos.filter(
+            sector__ciudad_id=ciudad_id,
+        )
+
+    if sector_id is not None:
+
+        sectores = sectores.filter(
+            pk=sector_id,
+        )
+
+        pagos = pagos.filter(
+            sector_id=sector_id,
+        )
+
+    saldos = dict(
+        pagos
+        .order_by()
+        .values("sector_id")
+        .annotate(
+            disponibles=Sum(
+                expresion_creditos_disponibles(),
+                output_field=IntegerField(),
+                default=0,
+            )
+        )
+        .values_list(
+            "sector_id",
+            "disponibles",
+        )
+    )
+
+    return [
+        {
+            "sector_id": sector["id"],
+            "sector_nombre": sector["nombre"],
+            "ciudad_id": sector["ciudad_id"],
+            "creditos_disponibles": saldos.get(
+                sector["id"],
+                0,
+            ),
+        }
+        for sector in sectores.order_by(
+            "pk",
+        ).values(
+            "id",
+            "nombre",
+            "ciudad_id",
+        )
+    ]
 
 # la función validar_creditos_disponibles() devuelve el número de créditos que podrán reservarse, 
 # no el número de imágenes.
@@ -79,11 +262,27 @@ def reservar_creditos(
     if not imagen_original:
         raise ValueError("La imagen original es obligatoria.")
 
-    unidad = UnidadVenta.objects.get(pk=unidad_venta_id)
+    unidad = UnidadVenta.objects.get(
+        pk=unidad_venta_id
+    )
 
-    # Serializar reservas de todas las Unidades de Venta
-    # pertenecientes al mismo Sector.
-    Sector.objects.select_for_update().get(pk=unidad.sector_id)
+    # Serializar las operaciones del Sector.
+    Sector.objects.select_for_update().get(
+        pk=unidad.sector_id
+    )
+
+    # Obtener nuevamente la Unidad después de bloquear
+    # el Sector para consultar su estado actualizado.
+    unidad = UnidadVenta.objects.select_for_update().get(
+        pk=unidad_venta_id,
+        sector_id=unidad.sector_id,
+    )
+
+    if not unidad.activo:
+        raise UnidadVentaInactivaError(
+            "La Unidad de Venta está inactiva "
+            "y no puede iniciar nuevas operaciones."
+        )
 
     # Evitar que un mismo proceso reserve créditos dos veces.
     if PaqueteImagen.objects.filter(
@@ -212,11 +411,22 @@ def consumir_creditos_reservados(
     paquetes = list(
         PaqueteImagen.objects.select_for_update()
         .filter(codigo_proceso=codigo_proceso)
-        .order_by("numero_paquete", "pk")
+        .order_by("pk")
     )
 
     if not 1 <= len(paquetes) <= 2:
         raise ValueError("Cantidad de paquetes inválida.")
+
+    # Las operaciones suspendidas deben conservar
+    # sus créditos reservados hasta su resolución.
+    if any(
+        paquete.estado == PaqueteImagen.EstadoPaquete.ERROR
+        for paquete in paquetes
+    ):
+        raise ValueError(
+            "No se pueden consumir créditos "
+            "de una operación suspendida."
+        )
 
     if any(
         paquete.unidad_venta.sector_id != sector_id
@@ -397,7 +607,7 @@ def cerrar_operacion(
     paquetes = list(
         PaqueteImagen.objects.select_for_update()
         .filter(codigo_proceso=codigo_proceso)
-        .order_by("numero_paquete", "pk")
+        .order_by("pk")
     )
 
     if any(
@@ -406,6 +616,30 @@ def cerrar_operacion(
     ):
         raise ValueError("La operación ya está cerrada.")
 
+    if not 1 <= len(paquetes) <= 2:
+        raise ValueError(
+            "Cantidad de paquetes inválida."
+        )
+
+    if any(
+        paquete.codigo_proceso != codigo_proceso
+        or paquete.unidad_venta_id
+        != referencia.unidad_venta_id
+        for paquete in paquetes
+    ):
+        raise ValueError(
+            "La operación contiene paquetes inconsistentes."
+        )
+
+    if any(
+        paquete.estado != PaqueteImagen.EstadoPaquete.LISTO
+        for paquete in paquetes
+    ):
+        raise ValueError(
+            "Solo se pueden cerrar operaciones "
+            "que hayan concluido su procesamiento."
+        )
+        
     existen_imagenes_procesadas = Imagen.objects.filter(
         paquete_id__in=[paquete.pk for paquete in paquetes],
         estado_proceso=Imagen.EstadoProceso.PROCESADA,
@@ -462,11 +696,23 @@ def cerrar_operacion(
     # Cerrar todos los paquetes del proceso.
     fecha_cierre = timezone.now()
 
-    PaqueteImagen.objects.filter(
+    paquetes_operacion = PaqueteImagen.objects.filter(
         pk__in=[paquete.pk for paquete in paquetes],
-    ).update(
+    )
+
+    paquetes_operacion.update(
         estado=PaqueteImagen.EstadoPaquete.CERRADO,
         fecha_cierre=fecha_cierre,
+    )
+
+    # Registrar la fecha efectiva de liberación
+    # de los créditos sobrantes.
+    paquetes_operacion.filter(
+        estado_credito=(
+            PaqueteImagen.EstadoCredito.LIBERADO
+        ),
+    ).update(
+        fecha_liberacion_credito=fecha_cierre,
     )
 
     # Las siguientes etapas implementarán la selección,
@@ -539,7 +785,12 @@ def validar_imagenes_seleccionadas(
     return cantidad_validas
 
 @transaction.atomic
-def cancelar_operacion(codigo_proceso: str) -> None:
+def cancelar_operacion(
+    codigo_proceso: str,
+    *,
+    validar_vencimiento: bool = False,
+    cancelar_por_error: bool = False,
+) -> bool:
     """
     Cancela una operación LISTO y libera sus créditos reservados.
 
@@ -567,25 +818,168 @@ def cancelar_operacion(codigo_proceso: str) -> None:
     paquetes = list(
         PaqueteImagen.objects.select_for_update()
         .filter(codigo_proceso=codigo_proceso)
-        .order_by("numero_paquete", "pk")
+        .order_by("pk")
     )
+
+    if not 1 <= len(paquetes) <= 2:
+        raise ValueError(
+            "Cantidad de paquetes inválida."
+        )
+
+    if any(
+        paquete.codigo_proceso != codigo_proceso
+        or paquete.unidad_venta_id
+        != referencia.unidad_venta_id
+        for paquete in paquetes
+    ):
+        raise ValueError(
+            "La operación contiene paquetes inconsistentes."
+        )
+
+    if cancelar_por_error and validar_vencimiento:
+        raise ValueError(
+            "La cancelación por error no puede combinarse "
+            "con la cancelación por vencimiento."
+        )
 
     # Una operación cancelada no debe liberar créditos otra vez.
     if all(
         paquete.estado == PaqueteImagen.EstadoPaquete.CANCELADO
         for paquete in paquetes
     ):
-        return
+        if any(
+            paquete.estado_credito
+            != PaqueteImagen.EstadoCredito.LIBERADO
+            for paquete in paquetes
+        ):
+            raise ValueError(
+                "La operación cancelada contiene "
+                "créditos inconsistentes."
+            )
+
+        return False
+
+    if validar_vencimiento:
+        fecha_limite = timezone.now() - timedelta(
+            hours=settings.HORAS_CONSERVACION_IMAGENES,
+        )
+
+        if any(
+            paquete.fecha_fin_proceso is None
+            or paquete.fecha_fin_proceso > fecha_limite
+            for paquete in paquetes
+        ):
+            raise ValueError(
+                "La operación no ha cumplido el periodo de conservación."
+            )
+
+    estado_requerido = (
+        PaqueteImagen.EstadoPaquete.ERROR
+        if cancelar_por_error
+        else PaqueteImagen.EstadoPaquete.LISTO
+    )
 
     if any(
-        paquete.estado != PaqueteImagen.EstadoPaquete.LISTO
-        or paquete.estado_credito != PaqueteImagen.EstadoCredito.RESERVADO
+        paquete.estado != estado_requerido
+        or paquete.estado_credito
+        != PaqueteImagen.EstadoCredito.RESERVADO
         for paquete in paquetes
     ):
         raise ValueError(
-            "Solo se pueden cancelar operaciones LISTO "
-            "con créditos reservados."
+            f"Solo se pueden cancelar operaciones "
+            f"{estado_requerido} con créditos reservados."
         )
+
+    if any(
+        paquete.token_procesamiento is not None
+        or paquete.lease_procesamiento_hasta is not None
+        for paquete in paquetes
+    ):
+        raise ValueError(
+            "La operación tiene propiedad "
+            "de procesamiento pendiente."
+        )
+
+    if cancelar_por_error:
+        intentos = list(
+            IntentoProcesamiento.objects.select_for_update()
+            .filter(codigo_proceso=codigo_proceso)
+            .order_by("-numero_intento", "-pk")
+        )
+
+        if not intentos:
+            raise ValueError(
+                "La operación no tiene historial "
+                "de procesamiento."
+            )
+
+        if any(
+            intento.codigo_proceso != codigo_proceso
+            for intento in intentos
+        ):
+            raise ValueError(
+                "El historial de procesamiento "
+                "es inconsistente."
+            )
+
+        ultimo_intento = intentos[0]
+
+        cancelaciones = [
+            intento
+            for intento in intentos
+            if intento.fecha_cancelacion is not None
+        ]
+
+        if (
+            len(cancelaciones) != 1
+            or cancelaciones[0].pk != ultimo_intento.pk
+            or ultimo_intento.estado not in (
+                IntentoProcesamiento.Estado.ERROR,
+                IntentoProcesamiento.Estado.TIMEOUT,
+                IntentoProcesamiento.Estado.INTERRUMPIDO,
+            )
+            or not ultimo_intento.motivo_cancelacion.strip()
+        ):
+            raise ValueError(
+                "La operación no tiene una cancelación "
+                "debidamente registrada."
+            )
+
+        if (
+            ultimo_intento.origen_cancelacion
+            == IntentoProcesamiento.OrigenCancelacion.ADMINISTRATIVA
+        ):
+            from web.services.permisos import es_administrador
+
+            if not es_administrador(
+                ultimo_intento.cancelado_por
+            ):
+                raise ValueError(
+                    "La cancelación requiere un administrador."
+                )
+
+        elif (
+            ultimo_intento.origen_cancelacion
+            == IntentoProcesamiento.OrigenCancelacion.AUTOMATICA
+        ):
+            limite = timezone.now() - timedelta(
+                hours=settings.HORAS_CONSERVACION_IMAGENES
+            )
+
+            if (
+                ultimo_intento.cancelado_por_id is not None
+                or ultimo_intento.fecha_fin is None
+                or ultimo_intento.fecha_fin > limite
+            ):
+                raise ValueError(
+                    "La operación suspendida "
+                    "todavía no ha vencido."
+                )
+
+        else:
+            raise ValueError(
+                "Origen de cancelación inválido."
+            )
 
     pagos = {
         pago.pk: pago
@@ -613,10 +1007,29 @@ def cancelar_operacion(codigo_proceso: str) -> None:
     for pago in pagos.values():
         pago.save(update_fields=["creditos_reservados"])
 
+    # Registrar el momento efectivo de liberación.
+    fecha_liberacion = timezone.now()
+
     for paquete in paquetes:
-        paquete.estado = PaqueteImagen.EstadoPaquete.CANCELADO
-        paquete.estado_credito = PaqueteImagen.EstadoCredito.LIBERADO
+
+        paquete.estado = (
+            PaqueteImagen.EstadoPaquete.CANCELADO
+        )
+
+        paquete.estado_credito = (
+            PaqueteImagen.EstadoCredito.LIBERADO
+        )
+
+        paquete.fecha_liberacion_credito = (
+            fecha_liberacion
+        )
 
         paquete.save(
-            update_fields=["estado", "estado_credito"]
+            update_fields=[
+                "estado",
+                "estado_credito",
+                "fecha_liberacion_credito",
+            ]
         )
+
+    return True

@@ -1,0 +1,302 @@
+{% extends "web/base.html" %}
+
+{% block title %}Incidencias | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-4">
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <div>
+            <h2 class="mb-1">Incidencias de procesamiento</h2>
+
+            <p class="text-muted mb-0">
+                Operaciones suspendidas pendientes de resolución
+                administrativa o cancelación automática.
+            </p>
+        </div>
+
+        <a href="{% url 'web:inicio' %}"
+           class="btn btn-outline-secondary">
+            Volver al inicio
+        </a>
+
+    </div>
+
+    <div class="alert alert-info mb-4">
+
+        <strong>Periodo de conservación:
+            {{ horas_conservacion }} horas.
+        </strong>
+
+        <div class="small mt-1">
+            Las incidencias pueden ser autorizadas para reintento
+            antes de su vencimiento.
+
+            Una vez vencido el periodo de conservación,
+            quedan pendientes de cancelación automática,
+            liberación de créditos y eliminación de fotografías.
+        </div>
+
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+
+            <form method="get" class="row g-3 align-items-end">
+
+                <div class="col-md-6">
+                    <label for="q" class="form-label">
+                        Código de proceso
+                    </label>
+
+                    <input type="search"
+                           name="q"
+                           id="q"
+                           value="{{ q }}"
+                           maxlength="40"
+                           class="form-control"
+                           placeholder="Buscar código de proceso">
+                </div>
+
+                <div class="col-auto">
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Consultar
+                    </button>
+
+                    <a href="{% url 'web:incidencias_lista' %}"
+                       class="btn btn-outline-secondary">
+                        Limpiar
+                    </a>
+                </div>
+
+            </form>
+
+        </div>
+    </div>
+
+    <div class="card">
+
+        <div class="card-header bg-white">
+            <strong>Incidencias pendientes</strong>
+
+            <span class="badge bg-secondary ms-2">
+                {{ total_registros }}
+            </span>
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle mb-0">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Código de proceso</th>
+                        <th>Ciudad</th>
+                        <th>Sector</th>
+                        <th>Unidad de Venta</th>
+                        <th>Último intento</th>
+                        <th>Vencimiento</th>
+                        <th>Estado</th>
+                        <th class="text-center">Intentos</th>
+                        <th class="text-center">Reservados</th>
+                        <th>Tipo de error</th>
+                        <th>Acciones</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for incidencia in incidencias %}
+
+                    <tr>
+
+                        <td>
+                            <small class="text-break">
+                                {{ incidencia.codigo_proceso }}
+                            </small>
+                        </td>
+
+                        <td>
+                            {{ incidencia.unidad_venta__sector__ciudad__nombre }}
+                        </td>
+
+                        <td>
+                            {{ incidencia.unidad_venta__sector__nombre }}
+                        </td>
+
+                        <td>
+                            {{ incidencia.unidad_venta__nombre }}
+                        </td>
+
+                        <td class="text-nowrap">
+                            {{ incidencia.fecha_ultimo_intento|date:"d/m/Y H:i:s"|default:"—" }}
+                        </td>
+
+                        <td class="text-nowrap">
+
+                            {% if incidencia.fecha_vencimiento %}
+
+                                {% if incidencia.incidencia_vencida %}
+
+                                    <span class="text-danger fw-semibold">
+                                        {{ incidencia.fecha_vencimiento|date:"d/m/Y H:i:s" }}
+                                    </span>
+
+                                {% else %}
+
+                                    {{ incidencia.fecha_vencimiento|date:"d/m/Y H:i:s" }}
+
+                                {% endif %}
+
+                            {% else %}
+
+                                <span class="text-muted">—</span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+
+                            {% if not incidencia.suspension_valida %}
+
+                                <span class="badge bg-warning text-dark">
+                                    Revisar consistencia
+                                </span>
+
+                            {% elif incidencia.incidencia_vencida %}
+
+                                <span class="badge bg-danger">
+                                    Vencida
+                                </span>
+
+                                <div class="small text-danger mt-1">
+                                    Pendiente de cancelación automática
+                                </div>
+
+                            {% else %}
+
+                                <span class="badge bg-warning text-dark">
+                                    Suspendida
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td class="text-center">
+                            {{ incidencia.numero_intento|default:"—" }}
+                        </td>
+
+                        <td class="text-center">
+                            {{ incidencia.creditos_reservados }}
+                        </td>
+
+                        <td>
+
+                            {% if incidencia.tipo_error %}
+
+                                <span class="badge bg-danger text-wrap">
+                                    {{ incidencia.tipo_error }}
+                                </span>
+
+                            {% else %}
+
+                                <span class="text-muted">
+                                    Sin tipo de error registrado
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+                            <a href="{% url 'web:incidencia_detalle' incidencia.codigo_proceso %}"
+                               class="btn btn-sm btn-outline-primary text-nowrap">
+                                Ver detalle
+                            </a>
+                        </td>
+
+                    </tr>
+
+                    {% empty %}
+
+                    <tr>
+                        <td colspan="11"
+                            class="text-center text-muted py-5">
+                            No se encontraron incidencias pendientes.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    {% if pagina.has_other_pages %}
+
+        <nav class="mt-4" aria-label="Paginación">
+
+            <ul class="pagination justify-content-center">
+
+                {% if pagina.has_previous %}
+
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page=1">
+                            Primera
+                        </a>
+                    </li>
+
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ pagina.previous_page_number }}">
+                            Anterior
+                        </a>
+                    </li>
+
+                {% endif %}
+
+                <li class="page-item disabled">
+                    <span class="page-link">
+                        {{ pagina.number }} de
+                        {{ pagina.paginator.num_pages }}
+                    </span>
+                </li>
+
+                {% if pagina.has_next %}
+
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ pagina.next_page_number }}">
+                            Siguiente
+                        </a>
+                    </li>
+
+                    <li class="page-item">
+                        <a class="page-link"
+                           href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ pagina.paginator.num_pages }}">
+                            Última
+                        </a>
+                    </li>
+
+                {% endif %}
+
+            </ul>
+
+        </nav>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

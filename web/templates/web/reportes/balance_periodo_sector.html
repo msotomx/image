@@ -1,0 +1,735 @@
+{% if balance_periodo %}
+
+{% with balance=balance_periodo.balance %}
+
+<!-- ====================================== -->
+<!-- PERIODO DEL BALANCE                    -->
+<!-- ====================================== -->
+
+<div class="mb-3">
+
+    <h5 class="mb-1">
+        Balance de créditos del periodo
+    </h5>
+
+    <div class="text-muted small">
+
+        Del {{ balance_periodo.fecha_desde|date:"d/m/Y" }}
+        al {{ balance_periodo.fecha_hasta|date:"d/m/Y" }}
+
+    </div>
+
+    {% if balance_periodo.periodo_en_curso %}
+
+        <div class="text-muted small">
+
+            Saldo actualizado al
+            {{ balance_periodo.corte_final|date:"d/m/Y H:i" }}.
+
+            No incluye movimientos futuros.
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- ====================================== -->
+<!-- INDICADORES PRINCIPALES                -->
+<!-- ====================================== -->
+
+<div class="row row-cols-1 row-cols-sm-2
+            row-cols-lg-5 g-3 mb-3">
+
+    <!-- DISPONIBLES PREVIOS -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Créditos disponibles previos
+                </div>
+
+                {% if balance.creditos_disponibles_previos == None %}
+
+                    <div class="fs-4 fw-bold">
+
+                        {{ balance.disponibles_previos_minimo }}
+                        -
+                        {{ balance.disponibles_previos_maximo }}
+
+                    </div>
+
+                    <small class="text-warning">
+                        Rango estimado
+                    </small>
+
+                {% else %}
+
+                    <div class="fs-3 fw-bold">
+
+                        {{ balance.creditos_disponibles_previos }}
+
+                    </div>
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- PAGADOS -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Créditos pagados
+                </div>
+
+                <div class="fs-3 fw-bold text-primary">
+
+                    {{ balance.creditos_pagados }}
+
+                </div>
+
+                <small class="text-muted">
+                    En el periodo
+                </small>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- CONSUMIDOS -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Créditos consumidos
+                </div>
+
+                <div class="fs-3 fw-bold text-danger">
+
+                    {{ balance.creditos_consumidos|default_if_none:"N/D" }}
+
+                </div>
+
+                <small class="text-muted">
+                    En el periodo
+                </small>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- RESERVADOS NETOS -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Créditos reservados netos
+                </div>
+
+                <div class="fs-3 fw-bold text-warning">
+
+                    {{ balance.creditos_reservados|default_if_none:"N/D" }}
+
+                </div>
+
+                <small class="text-muted">
+
+                    Inicial:
+                    {{ balance.creditos_reservados_iniciales|default_if_none:"N/D" }}
+
+                    |
+
+                    Final:
+                    {{ balance.creditos_reservados_finales|default_if_none:"N/D" }}
+
+                </small>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- DISPONIBLES FINALES -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm border-success">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Créditos disponibles finales
+                </div>
+
+                {% if balance.creditos_disponibles_finales == None %}
+
+                    <div class="fs-4 fw-bold">
+
+                        {{ balance.disponibles_finales_minimo }}
+                        -
+                        {{ balance.disponibles_finales_maximo }}
+
+                    </div>
+
+                    <small class="text-warning">
+                        Rango estimado
+                    </small>
+
+                {% else %}
+
+                    <div class="fs-3 fw-bold
+                        {% if balance.creditos_disponibles_finales < 0 %}
+                            text-danger
+                        {% else %}
+                            text-success
+                        {% endif %}">
+
+                        {{ balance.creditos_disponibles_finales }}
+
+                    </div>
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ====================================== -->
+<!-- ADVERTENCIAS DE INTEGRIDAD             -->
+<!-- ====================================== -->
+
+{% if not balance.balance_exacto %}
+
+    <div class="alert alert-warning">
+
+        <strong>
+            Información histórica incompleta.
+        </strong>
+
+        <div class="small mt-1">
+
+            Algunos movimientos no cuentan con una
+            fecha verificable.
+
+            Los valores identificados como N/D o
+            rangos estimados no representan saldos
+            históricos exactos.
+
+        </div>
+
+        <div class="small mt-2">
+
+            Sectores afectados:
+            {{ balance_periodo.sectores_con_incertidumbre }}
+
+            <br>
+
+            Movimientos inciertos al inicio:
+            {{ balance.inciertos_inicio }}
+
+            <br>
+
+            Movimientos inciertos al final:
+            {{ balance.inciertos_fin }}
+
+            <br>
+
+            Consumidos sin fecha:
+            {{ balance.consumidos_sin_fecha }}
+
+        </div>
+
+    </div>
+
+{% endif %}
+
+
+<!-- ====================================== -->
+<!-- BALANCE POR SECTOR                     -->
+<!-- ====================================== -->
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-header fw-semibold">
+
+        Balance por Sector
+
+    </div>
+
+    <div class="table-responsive">
+
+        <table class="table table-sm table-hover
+                      align-middle mb-0">
+
+            <thead class="table-light">
+
+                <tr>
+
+                    <th>Ciudad</th>
+                    <th>Sector</th>
+
+                    <th class="text-end">
+                        Disponibles previos
+                    </th>
+
+                    <th class="text-end">
+                        Pagados
+                    </th>
+
+                    <th class="text-end">
+                        Consumidos
+                    </th>
+
+                    <th class="text-end">
+                        Reservados netos
+                    </th>
+
+                    <th class="text-end">
+                        Disponibles finales
+                    </th>
+
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for sector in balance_periodo.sectores %}
+
+                    <tr>
+
+                        <td>
+                            {{ sector.ciudad_nombre }}
+                        </td>
+
+                        <td>
+
+                            {{ sector.sector_nombre }}
+
+                            {% if not sector.balance.balance_exacto %}
+
+                                <span class="text-warning"
+                                      title="Información histórica incompleta">
+                                    &#9888;
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_disponibles_previos|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_pagados }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_consumidos|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_reservados|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end fw-semibold">
+
+                            {{ sector.balance.creditos_disponibles_finales|default_if_none:"N/D" }}
+
+                        </td>
+
+                    </tr>
+
+                {% empty %}
+
+                    <tr>
+
+                        <td colspan="7"
+                            class="text-center text-muted py-3">
+
+                            No se encontraron sectores.
+
+                        </td>
+
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+            <tfoot class="table-light fw-bold">
+
+                <tr>
+
+                    <td colspan="2">
+                        Total general
+                    </td>
+
+                    <td class="text-end">
+
+                        {{ balance.creditos_disponibles_previos|default_if_none:"N/D" }}
+
+                    </td>
+
+                    <td class="text-end">
+
+                        {{ balance.creditos_pagados }}
+
+                    </td>
+
+                    <td class="text-end">
+
+                        {{ balance.creditos_consumidos|default_if_none:"N/D" }}
+
+                    </td>
+
+                    <td class="text-end">
+
+                        {{ balance.creditos_reservados|default_if_none:"N/D" }}
+
+                    </td>
+
+                    <td class="text-end">
+
+                        {{ balance.creditos_disponibles_finales|default_if_none:"N/D" }}
+
+                    </td>
+
+                </tr>
+
+            </tfoot>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% if balance_periodo.sectores_sin_atribucion_valida %}
+
+<div class="alert alert-warning">
+
+    <strong>
+        Inconsistencias de atribución operativa.
+    </strong>
+
+    <div class="small mt-2">
+
+        Sectores afectados:
+        {{ balance_periodo.sectores_sin_atribucion_valida }}
+
+    </div>
+
+    <div class="small mt-2">
+
+        Existen créditos que pertenecen
+        financieramente a un Sector, pero que
+        no pueden atribuirse correctamente
+        a sus Unidades de Venta.
+
+        Estos créditos se incluyen en el balance
+        financiero y se presentan por separado
+        en la distribución.
+
+    </div>
+
+</div>
+
+{% endif %}
+
+<!-- ====================================== -->
+<!-- DISTRIBUCION POR UNIDAD DE VENTA       -->
+<!-- ====================================== -->
+
+<h5 class="mb-3">
+
+    Distribución de créditos por Unidad de Venta
+
+</h5>
+
+{% for sector in balance_periodo.sectores %}
+
+    <div class="card shadow-sm mb-3">
+
+        <div class="card-header">
+
+            <strong>
+                {{ sector.sector_nombre }}
+            </strong>
+
+            <span class="text-muted small">
+
+                — {{ sector.ciudad_nombre }}
+
+            </span>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-sm table-hover
+                          align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+
+                        <th>Unidad de Venta</th>
+
+                        <th class="text-end">
+                            Consumidos
+                        </th>
+
+                        <th class="text-end">
+                            Reserva inicial
+                        </th>
+
+                        <th class="text-end">
+                            Reserva final
+                        </th>
+
+                        <th class="text-end">
+                            Reserva neta
+                        </th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for unidad in sector.unidades %}
+
+                        <tr>
+
+                            <td>
+
+                                {{ unidad.unidad_venta_nombre }}
+
+                                {% if not unidad.activa %}
+
+                                    <small class="text-muted">
+                                        (Inactiva)
+                                    </small>
+
+                                {% endif %}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ unidad.creditos_consumidos|default_if_none:"N/D" }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ unidad.creditos_reservados_iniciales|default_if_none:"N/D" }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ unidad.creditos_reservados_finales|default_if_none:"N/D" }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ unidad.creditos_reservados|default_if_none:"N/D" }}
+
+                            </td>
+
+                        </tr>
+
+                    {% empty %}
+
+                        <tr>
+
+                            <td colspan="5"
+                                class="text-center text-muted py-3">
+
+                                Este sector no tiene
+                                unidades de venta.
+
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                    {% if sector.tiene_movimientos_sin_atribucion %}
+
+                    <tr class="table-warning">
+
+                        <td>
+
+                            <strong>
+                                Sin atribución operativa válida
+                            </strong>
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.sin_atribucion_operativa.creditos_consumidos|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.sin_atribucion_operativa.creditos_reservados_iniciales|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.sin_atribucion_operativa.creditos_reservados_finales|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.sin_atribucion_operativa.creditos_reservados|default_if_none:"N/D" }}
+
+                        </td>
+
+                    </tr>
+
+                    {% endif %}
+
+                </tbody>
+
+                <tfoot class="table-light fw-bold">
+
+                    <tr>
+
+                        <td>Total del Sector</td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_consumidos|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_reservados_iniciales|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_reservados_finales|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ sector.balance.creditos_reservados|default_if_none:"N/D" }}
+
+                        </td>
+
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+    </div>
+
+{% endfor %}
+
+
+<!-- ====================================== -->
+<!-- NOTAS DEL BALANCE                      -->
+<!-- ====================================== -->
+
+<div class="text-muted small mb-4">
+
+    <div>
+
+        <strong>Saldo final:</strong>
+
+        disponibles previos + pagados
+        − consumidos − reservados netos.
+
+    </div>
+
+    <div>
+
+        <strong>Reservados netos:</strong>
+
+        reservas finales menos reservas iniciales.
+
+        Un valor negativo representa una disminución
+        neta de las reservas durante el periodo.
+
+    </div>
+
+    <div>
+
+        Los créditos pagados se administran a nivel
+        Sector, no por Unidad de Venta.
+
+    </div>
+
+    <div>
+
+        El balance incluye todos los orígenes de
+        créditos considerados por el saldo operativo.
+
+    </div>
+
+</div>
+
+{% endwith %}
+
+{% endif %}

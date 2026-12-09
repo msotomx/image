@@ -1,0 +1,76 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de Estado | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="mb-4">Detalle de Estado</h3>
+
+    <div class="card shadow-sm">
+
+        <div class="card-header bg-primary text-white">
+            Información general
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-sm-4">Nombre</dt>
+                <dd class="col-sm-8">{{ estado.nombre }}</dd>
+
+                <dt class="col-sm-4">Abreviación</dt>
+                <dd class="col-sm-8">{{ estado.abreviacion }}</dd>
+
+                <dt class="col-sm-4">Ciudades registradas</dt>
+                <dd class="col-sm-8">{{ estado.total_ciudades }}</dd>
+
+            </dl>
+
+            {% if es_administrador and estado.total_ciudades %}
+
+                <div class="alert alert-info mt-3 mb-0">
+
+                    Este Estado tiene Ciudades relacionadas
+                    y no puede eliminarse.
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <div class="mt-4 d-flex flex-wrap gap-2">
+
+        {% if es_administrador %}
+
+            <a href="{% url 'web:estado_editar' estado.pk %}"
+            class="btn btn-primary">
+                Editar
+            </a>
+
+            {% if not estado.total_ciudades %}
+
+                <a href="{% url 'web:estado_eliminar' estado.pk %}"
+                class="btn btn-outline-danger">
+                    Eliminar
+                </a>
+
+            {% endif %}
+
+        {% endif %}
+
+        <a href="{% url 'web:estados_lista' %}"
+        class="btn btn-outline-secondary">
+            Regresar
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

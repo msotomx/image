@@ -1,13 +1,22 @@
+
+import logging
 import time
 
+from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand
+from django.db import close_old_connections, connections
+
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
     help = "Worker automático de procesamiento de imágenes."
 
     def handle(self, *args, **options):
+
+        intervalo = settings.IMAGEN_WORKER_INTERVALO_SEGUNDOS
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -16,23 +25,40 @@ class Command(BaseCommand):
         )
 
         self.stdout.write(
-            "Revisando fotografías pendientes cada 10 segundos."
+            f"Revisando fotografías pendientes "
+            f"cada {intervalo} segundos."
+        )
+
+        self.stdout.write(
+            f"Timeout por operación: "
+            f"{settings.IMAGEN_SUBPROCESO_TIMEOUT_SEGUNDOS} "
+            "segundos."
         )
 
         try:
             while True:
 
                 try:
+                    close_old_connections()
+
                     call_command("procesar_pendientes")
 
-                except Exception as exc:
+                except Exception:
+                    logger.exception(
+                        "Error durante el ciclo del worker."
+                    )
+
                     self.stderr.write(
                         self.style.ERROR(
-                            f"Error en el worker: {exc}"
+                            "Error en el worker. "
+                            "Consulta el registro de errores."
                         )
                     )
 
-                time.sleep(10)
+                finally:
+                    connections.close_all()
+
+                time.sleep(intervalo)
 
         except KeyboardInterrupt:
             self.stdout.write(
@@ -40,3 +66,6 @@ class Command(BaseCommand):
                     "\nIMAGE ENGINE - Worker detenido."
                 )
             )
+
+        finally:
+            connections.close_all()

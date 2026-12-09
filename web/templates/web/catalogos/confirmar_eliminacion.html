@@ -1,0 +1,69 @@
+{% extends "web/base.html" %}
+
+{% block title %}{{ titulo }} | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="mb-4">{{ titulo }}</h3>
+
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            {% if puede_eliminar %}
+
+                <div class="alert alert-warning">
+
+                    ¿Está seguro de eliminar el registro
+                    <strong>{{ objeto }}</strong>?
+
+                    <hr>
+
+                    Esta operación no se puede deshacer.
+
+                </div>
+
+                <form method="post">
+
+                    {% csrf_token %}
+
+                    <button type="submit"
+                            class="btn btn-danger">
+                        Confirmar eliminación
+                    </button>
+
+                    <a href="{% url url_cancelar %}"
+                       class="btn btn-outline-secondary">
+                        Cancelar
+                    </a>
+
+                </form>
+
+            {% else %}
+
+                <div class="alert alert-danger">
+
+                    <strong>No se puede eliminar el registro.</strong>
+
+                    <p class="mb-0 mt-2">
+                        {{ motivo_bloqueo }}
+                    </p>
+
+                </div>
+
+                <a href="{% url url_cancelar %}"
+                   class="btn btn-outline-secondary">
+                    Regresar
+                </a>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

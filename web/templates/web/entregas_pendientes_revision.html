@@ -1,161 +1,277 @@
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+{% extends "web/base.html" %}
 
-    <title>IMAGE ENGINE | Revisión de entregas</title>
+{% block title %}Revisión de entregas | IMAGE ENGINE{% endblock %}
 
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            margin: 30px;
-            background: #f5f6f8;
-            color: #212529;
-        }
+{% block content %}
 
-        .contenedor {
-            max-width: 1200px;
-            margin: auto;
-        }
+<div class="container-fluid mt-4">
 
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            background: white;
-        }
+    <!-- ENCABEZADO -->
 
-        th, td {
-            padding: 12px;
-            border-bottom: 1px solid #ddd;
-            text-align: left;
-        }
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
 
-        th {
-            background: #e9ecef;
-        }
+        <h3 class="mb-0">
+            Entregas pendientes de revisión
+        </h3>
 
-        .alerta {
-            background: #fff3cd;
-            padding: 15px;
-            margin-bottom: 20px;
-            border-radius: 5px;
-        }
-        .motivo-tiempo {
-            color: #9a6700;
-            font-weight: bold;
-        }
+        <div class="d-flex flex-wrap gap-2">
 
-        .motivo-sin-fecha {
-            color: #b42318;
-            font-weight: bold;
-        }
-        .resumen {
-            display: flex;
-            gap: 15px;
-            margin-bottom: 20px;
-            flex-wrap: wrap;
-        }
+            <a href="{% url 'web:inicio' %}"
+               class="btn btn-outline-secondary">
+                Regresar al inicio
+            </a>
 
-        .resumen-item {
-            flex: 1;
-            min-width: 180px;
-            padding: 18px;
-            background: white;
-            border: 1px solid #ddd;
-            border-radius: 6px;
-        }
+            <a href="{% url 'web:entregas_whatsapp_lista' %}"
+               class="btn btn-outline-primary">
+                Consultar entregas WhatsApp
+            </a>
 
-        .resumen-item strong {
-            display: block;
-            font-size: 28px;
-            margin-top: 8px;
-        }
-    </style>
-</head>
-
-<body>
-<div class="contenedor">
-
-    <h2>IMAGE ENGINE — Revisión de entregas</h2>
-    <div class="resumen">
-        <div class="resumen-item">
-            Total pendientes
-            <strong>{{ resumen.total }}</strong>
         </div>
 
-        <div class="resumen-item">
-            Tiempo excedido
-            <strong>{{ resumen.tiempo_excedido }}</strong>
-        </div>
-
-        <div class="resumen-item">
-            Sin fecha de inicio
-            <strong>{{ resumen.sin_fecha_inicio }}</strong>
-        </div>
     </div>
 
-    <div class="alerta">
+    <!-- INDICADORES -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-12 col-md-4">
+
+            <div class="card h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Total pendientes
+                    </div>
+
+                    <h3 class="mt-2 mb-0">
+                        {{ resumen.total }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-12 col-md-4">
+
+            <div class="card h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Tiempo excedido
+                    </div>
+
+                    <h3 class="mt-2 mb-0
+                        {% if resumen.tiempo_excedido %}
+                            text-warning
+                        {% endif %}">
+
+                        {{ resumen.tiempo_excedido }}
+
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-12 col-md-4">
+
+            <div class="card h-100">
+
+                <div class="card-body">
+
+                    <div class="text-muted">
+                        Sin fecha de inicio
+                    </div>
+
+                    <h3 class="mt-2 mb-0
+                        {% if resumen.sin_fecha_inicio %}
+                            text-danger
+                        {% endif %}">
+
+                        {{ resumen.sin_fecha_inicio }}
+
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- AVISO ADMINISTRATIVO -->
+
+    <div class="alert alert-warning" role="alert">
+
         Los siguientes envíos requieren revisión administrativa.
-        No se realizan reenvíos automáticos.
+        <strong>No se realizan reenvíos automáticos.</strong>
+
     </div>
 
-    <table>
-        <thead>
-            <tr>
-                <th>Operación</th>
-                <th>Canal</th>
-                <th>Destinatario</th>
-                <th>Estado</th>
-                <th>Fecha de creación</th>
-                <th>Inicio del envío</th>
-                <th>Motivo</th>
-                <th>Acciones</th>
-            </tr>
-        </thead>
+    <!-- LISTADO DE ENTREGAS -->
 
-        <tbody>
-        {% for entrega in entregas %}
-            <tr>
-                <td>{{ entrega.codigo_proceso }}</td>
-                <td>{{ entrega.canal }}</td>
-                <td>{{ entrega.destinatario }}</td>
-                <td>{{ entrega.estado }}</td>
-                <td>{{ entrega.fecha_creacion|date:"d/m/Y H:i" }}</td>
-                <td>
-                    {% if entrega.fecha_inicio_envio %}
-                        {{ entrega.fecha_inicio_envio|date:"d/m/Y H:i" }}
-                    {% else %}
-                        Sin registro
-                    {% endif %}
-                </td>
-                <td>
-                    {% if entrega.motivo_revision == "TIEMPO_EXCEDIDO" %}
-                        <span class="motivo-tiempo">
-                            Tiempo excedido
-                        </span>
-                    {% elif entrega.motivo_revision == "SIN_FECHA_INICIO" %}
-                        <span class="motivo-sin-fecha">
-                            Sin fecha de inicio
-                        </span>
-                    {% endif %}
-                </td>
-                <td>
-                    <a href="{% url 'web:detalle_intento_entrega' entrega.id %}">
-                        Ver detalle
-                    </a>
-                </td>                
-            </tr>
-        {% empty %}
-            <tr>
-                <td colspan="7">
-                    No existen entregas pendientes de revisión.
-                </td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+    <div class="card mb-4">
+
+        <div class="card-header fw-bold">
+            Entregas pendientes
+        </div>
+
+        <div class="card-body p-0">
+
+            <div class="table-responsive">
+
+                <table class="table table-striped table-hover
+                              align-middle mb-0">
+
+                    <thead class="table-light">
+
+                        <tr>
+                            <th>Operación</th>
+                            <th>Canal</th>
+                            <th>Destinatario</th>
+                            <th>Estado</th>
+                            <th>Fecha de creación</th>
+                            <th>Inicio del envío</th>
+                            <th>Motivo</th>
+                            <th>Acciones</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        {% for entrega in entregas %}
+
+                            <tr>
+
+                                <td class="text-break">
+                                    {{ entrega.codigo_proceso }}
+                                </td>
+
+                                <td>
+
+                                    {% if entrega.canal == "WHATSAPP" %}
+
+                                        <span class="badge bg-success">
+                                            WhatsApp
+                                        </span>
+
+                                    {% elif entrega.canal == "EMAIL" %}
+
+                                        <span class="badge bg-primary">
+                                            Email
+                                        </span>
+
+                                    {% else %}
+
+                                        {{ entrega.canal }}
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td class="text-break">
+                                    {{ entrega.destinatario }}
+                                </td>
+
+                                <td>
+
+                                    <span class="badge bg-warning text-dark">
+                                        {{ entrega.estado }}
+                                    </span>
+
+                                </td>
+
+                                <td class="text-nowrap">
+                                    {{ entrega.fecha_creacion|date:"d/m/Y H:i" }}
+                                </td>
+
+                                <td class="text-nowrap">
+
+                                    {% if entrega.fecha_inicio_envio %}
+
+                                        {{ entrega.fecha_inicio_envio|date:"d/m/Y H:i" }}
+
+                                    {% else %}
+
+                                        <span class="text-muted">
+                                            Sin registro
+                                        </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    {% if entrega.motivo_revision == "TIEMPO_EXCEDIDO" %}
+
+                                        <span class="badge bg-warning text-dark">
+                                            Tiempo excedido
+                                        </span>
+
+                                    {% elif entrega.motivo_revision == "SIN_FECHA_INICIO" %}
+
+                                        <span class="badge bg-danger">
+                                            Sin fecha de inicio
+                                        </span>
+
+                                    {% else %}
+
+                                        <span class="text-muted">
+                                            {{ entrega.motivo_revision|default:"—" }}
+                                        </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    <a href="{% url 'web:detalle_intento_entrega' entrega.id %}"
+                                       class="btn btn-sm btn-outline-primary text-nowrap">
+
+                                        Ver detalle
+
+                                    </a>
+
+                                </td>
+
+                            </tr>
+
+                        {% empty %}
+
+                            <tr>
+
+                                <td colspan="8"
+                                    class="text-center text-muted py-4">
+
+                                    No existen entregas pendientes de revisión.
+
+                                </td>
+
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
 
 </div>
-</body>
-</html>
+
+{% endblock %}

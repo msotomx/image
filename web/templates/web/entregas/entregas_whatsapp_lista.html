@@ -1,0 +1,330 @@
+{% extends "web/base.html" %}
+
+{% block title %}Entregas WhatsApp | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h3>Entregas WhatsApp</h3>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'web:eventos_whatsapp_lista' %}"
+               class="btn btn-outline-primary">
+                Eventos WhatsApp
+            </a>
+
+            <a href="{% url 'web:entregas_pendientes_revision' %}"
+               class="btn btn-outline-warning">
+                Pendientes de revisión
+            </a>
+
+            <a href="{% url 'web:inicio' %}"
+               class="btn btn-outline-secondary">
+                Inicio
+            </a>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+
+            <form method="get" id="form-filtros">
+
+                <div class="row g-3">
+
+                    <div class="col-md-3">
+                        <label class="form-label">Estado</label>
+                        <select name="estado" id="filtro-estado"
+                                class="form-select">
+                            <option value="">Todos</option>
+
+                            {% for estado in estados %}
+                                <option value="{{ estado.pk }}"
+                                    {% if filtros.estado == estado.pk %}selected{% endif %}>
+                                    {{ estado.nombre }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Ciudad</label>
+                        <select name="ciudad" id="filtro-ciudad"
+                                class="form-select">
+                            <option value="">Todas</option>
+
+                            {% for ciudad in ciudades %}
+                                <option value="{{ ciudad.pk }}"
+                                    {% if filtros.ciudad == ciudad.pk %}selected{% endif %}>
+                                    {{ ciudad.nombre }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Sector</label>
+                        <select name="sector" id="filtro-sector"
+                                class="form-select">
+                            <option value="">Todos</option>
+
+                            {% for sector in sectores %}
+                                <option value="{{ sector.pk }}"
+                                    {% if filtros.sector == sector.pk %}selected{% endif %}>
+                                    {{ sector.nombre }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Unidad de Venta</label>
+                        <select name="unidad_venta" id="filtro-unidad"
+                                class="form-select">
+                            <option value="">Todas</option>
+
+                            {% for unidad in unidades_venta %}
+                                <option value="{{ unidad.pk }}"
+                                    {% if filtros.unidad_venta == unidad.pk %}selected{% endif %}>
+                                    {{ unidad.nombre }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Código de operación</label>
+                        <input type="text"
+                               name="codigo_proceso"
+                               maxlength="40"
+                               class="form-control"
+                               value="{{ filtros.codigo_proceso }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Destinatario</label>
+                        <input type="text"
+                               name="destinatario"
+                               maxlength="254"
+                               class="form-control"
+                               value="{{ filtros.destinatario }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Estado del intento</label>
+                        <select name="estado_entrega"
+                                class="form-select">
+                            <option value="">Todos</option>
+
+                            {% for valor, etiqueta in estados_entrega %}
+                                <option value="{{ valor }}"
+                                    {% if filtros.estado_entrega == valor %}selected{% endif %}>
+                                    {{ etiqueta }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Estado de fotografía</label>
+                        <select name="estado_imagen"
+                                class="form-select">
+                            <option value="">Todos</option>
+
+                            {% for valor, etiqueta in estados_imagen %}
+                                <option value="{{ valor }}"
+                                    {% if filtros.estado_imagen == valor %}selected{% endif %}>
+                                    {{ etiqueta }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Fecha desde</label>
+                        <input type="date"
+                               name="fecha_desde"
+                               class="form-control"
+                               value="{{ filtros.fecha_desde|date:'Y-m-d' }}">
+                    </div>
+
+                    <div class="col-md-3">
+                        <label class="form-label">Fecha hasta</label>
+                        <input type="date"
+                               name="fecha_hasta"
+                               class="form-control"
+                               value="{{ filtros.fecha_hasta|date:'Y-m-d' }}">
+                    </div>
+
+                    <div class="col-md-6 d-flex align-items-end gap-2">
+                        <button type="submit" class="btn btn-primary">
+                            Consultar
+                        </button>
+
+                        <a href="{% url 'web:entregas_whatsapp_lista' %}"
+                           class="btn btn-outline-secondary">
+                            Limpiar
+                        </a>
+                    </div>
+
+                </div>
+            </form>
+
+        </div>
+    </div>
+
+    <p class="text-muted">
+        Total de intentos: <strong>{{ total_registros }}</strong>
+    </p>
+
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+
+            <thead class="table-light">
+                <tr>
+                    <th>Fecha</th>
+                    <th>Operación</th>
+                    <th>Ubicación</th>
+                    <th>Sector</th>
+                    <th>Unidad de Venta</th>
+                    <th>Destinatario</th>
+                    <th>Estado</th>
+                    <th>Fotografías</th>
+                    <th>Errores / Inciertas</th>
+                    <th></th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for entrega in entregas %}
+                    <tr>
+                        <td>
+                            {{ entrega.fecha_creacion|date:"d/m/Y H:i" }}
+                        </td>
+
+                        <td>
+                            <small>{{ entrega.codigo_proceso }}</small>
+
+                            {% if entrega.operacion_inconsistente %}
+                                <div class="mt-1">
+                                    <span class="badge bg-warning text-dark">
+                                        Operación inconsistente
+                                    </span>
+                                </div>
+
+                            {% elif not entrega.tiene_operacion %}
+                                <div class="mt-1">
+                                    <span class="badge bg-secondary">
+                                        Sin operación
+                                    </span>
+                                </div>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {{ entrega.estado_nombre|default:"—" }}
+                            <div class="small text-muted">
+                                {{ entrega.ciudad_nombre|default:"—" }}
+                            </div>
+                        </td>
+
+                        <td>{{ entrega.sector_nombre|default:"—" }}</td>
+
+                        <td>{{ entrega.unidad_venta_nombre|default:"—" }}</td>
+
+                        <td>{{ entrega.destinatario }}</td>
+
+                        <td>
+                            {% if entrega.estado == "ENVIADO" %}
+                                <span class="badge bg-success">
+                                    Enviado
+                                </span>
+                            {% elif entrega.estado == "ERROR" %}
+                                <span class="badge bg-danger">
+                                    Error
+                                </span>
+                            {% elif entrega.estado == "ENVIANDO" %}
+                                <span class="badge bg-primary">
+                                    Enviando
+                                </span>
+                            {% else %}
+                                <span class="badge bg-secondary">
+                                    {{ entrega.get_estado_display }}
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {{ entrega.total_imagenes }}
+                        </td>
+
+                        <td>
+                            <span class="text-danger">
+                                {{ entrega.imagenes_error }}
+                            </span>
+                            /
+                            <span class="text-warning">
+                                {{ entrega.imagenes_inciertas }}
+                            </span>
+                        </td>
+
+                        <td>
+                            <a href="{% url 'web:entrega_whatsapp_detalle' entrega.pk %}"
+                               class="btn btn-sm btn-outline-primary">
+                                Ver detalle
+                            </a>
+                        </td>
+                    </tr>
+
+                {% empty %}
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-4">
+                            No se encontraron intentos de entrega WhatsApp.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+
+        </table>
+    </div>
+
+    {% include "web/entregas/paginacion.html" %}
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const formulario = document.getElementById("form-filtros");
+    const estado = document.getElementById("filtro-estado");
+    const ciudad = document.getElementById("filtro-ciudad");
+    const sector = document.getElementById("filtro-sector");
+    const unidad = document.getElementById("filtro-unidad");
+
+    estado.addEventListener("change", function () {
+        ciudad.value = "";
+        sector.value = "";
+        unidad.value = "";
+        formulario.submit();
+    });
+
+    ciudad.addEventListener("change", function () {
+        sector.value = "";
+        unidad.value = "";
+        formulario.submit();
+    });
+
+    sector.addEventListener("change", function () {
+        unidad.value = "";
+        formulario.submit();
+    });
+
+    unidad.addEventListener("change", function () {
+        formulario.submit();
+    });
+
+});
+</script>
+
+{% endblock %}

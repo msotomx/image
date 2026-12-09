@@ -1,0 +1,699 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de incidencia | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container-fluid py-4">
+
+    <!-- Encabezado -->
+
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <div>
+            <h2 class="mb-1">Detalle de incidencia</h2>
+
+            <p class="text-muted text-break mb-0">
+                {{ codigo_proceso }}
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+
+            <a href="{% url 'web:operacion_detalle' codigo_proceso %}"
+               class="btn btn-outline-primary">
+                Ver operación
+            </a>
+
+            <a href="{% url 'web:incidencias_lista' %}"
+               class="btn btn-outline-secondary">
+                Volver al listado
+            </a>
+
+        </div>
+
+    </div>
+
+    {% if operacion_inconsistente %}
+
+        <div class="alert alert-warning">
+            <strong>Operación inconsistente.</strong>
+            No se permiten acciones administrativas
+            hasta resolver las inconsistencias.
+        </div>
+
+    {% endif %}
+
+    {% if estado_operacion == "ERROR" and not ultimo_intento %}
+
+        <div class="alert alert-warning">
+            La operación está suspendida, pero no cuenta
+            con historial de intentos registrado.
+        </div>
+
+    {% endif %}
+
+    {% if incidencia_vencida %}
+        <div class="alert alert-danger">
+            <strong>Incidencia vencida.</strong>
+            El periodo de conservación ha terminado.
+            No se permiten nuevos reintentos.
+            La operación está pendiente de cancelación automática,
+            liberación de créditos y limpieza de fotografías.
+        </div>
+    {% elif incidencia_gestionable %}
+        <div class="alert alert-info">
+            <strong>Incidencia suspendida.</strong>
+            Puede autorizarse un reintento antes del vencimiento,
+            siempre que se conserve la fotografía original.
+        </div>
+    {% endif %}
+
+    <!-- Información general -->
+
+    <div class="card mb-4">
+
+        <div class="card-header">
+            <strong>Información de la operación</strong>
+        </div>
+
+        <div class="card-body">
+
+            <div class="row g-3">
+
+                <div class="col-md-3">
+
+                    <small class="text-muted">Estado</small>
+
+                    <div>
+
+                        {% if estado_operacion == "ERROR" %}
+
+                            <span class="badge bg-danger">
+                                ERROR
+                            </span>
+
+                            {% if incidencia_vencida %}
+                                <span class="badge bg-danger">Vencida</span>
+                            {% elif incidencia_gestionable %}
+                                <span class="badge bg-warning text-dark">Suspendida</span>
+                            {% endif %}
+
+                        {% elif estado_operacion == "LISTO" %}
+
+                            <span class="badge bg-success">
+                                LISTO
+                            </span>
+
+                        {% elif estado_operacion == "RECIBIDO" or estado_operacion == "PROCESANDO" %}
+
+                            <span class="badge bg-info text-dark">
+                                {{ estado_operacion }}
+                            </span>
+
+                        {% elif estado_operacion == "INCONSISTENTE" %}
+
+                            <span class="badge bg-warning text-dark">
+                                INCONSISTENTE
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge bg-secondary">
+                                {{ estado_operacion }}
+                            </span>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+                {% if unidad_venta %}
+
+                    <div class="col-md-3">
+                        <small class="text-muted">Estado geográfico</small>
+                        <div>
+                            {{ unidad_venta.sector.ciudad.estado.nombre }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <small class="text-muted">Ciudad</small>
+                        <div>
+                            {{ unidad_venta.sector.ciudad.nombre }}
+                        </div>
+                    </div>
+
+                    <div class="col-md-3">
+                        <small class="text-muted">Sector</small>
+                        <div>
+                            <a href="{% url 'web:sector_detalle' unidad_venta.sector.pk %}">
+                                {{ unidad_venta.sector.nombre }}
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <small class="text-muted">Unidad de Venta</small>
+                        <div>
+                            <a href="{% url 'web:unidad_venta_detalle' unidad_venta.pk %}">
+                                {{ unidad_venta.nombre }}
+                            </a>
+                        </div>
+                    </div>
+
+                {% endif %}
+
+                <div class="col-md-3">
+
+                    <small class="text-muted">
+                        Fotografía original
+                    </small>
+
+                    <div>
+
+                        {% if conserva_original %}
+
+                            <span class="badge bg-success">
+                                Referencia conservada
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge bg-secondary">
+                                Sin referencia
+                            </span>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+                <div class="col-md-3">
+                    <small class="text-muted">Paquetes</small>
+                    <div>{{ paquetes|length }}</div>
+                </div>
+
+                {% if fecha_vencimiento %}
+                    <div class="col-md-4">
+                        <small class="text-muted">Último intento fallido</small>
+                        <div>{{ ultimo_intento.fecha_fin|date:"d/m/Y H:i:s" }}</div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <small class="text-muted">Periodo de conservación</small>
+                        <div>{{ horas_conservacion }} horas</div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <small class="text-muted">Vencimiento de conservación</small>
+                        <div{% if incidencia_vencida %} class="text-danger fw-semibold"{% endif %}>
+                            {{ fecha_vencimiento|date:"d/m/Y H:i:s" }}
+                        </div>
+                    </div>
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Resumen de créditos -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <small class="text-muted">
+                        Créditos reservados
+                    </small>
+                    <h3 class="mb-0 text-warning">
+                        {{ creditos_reservados }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <small class="text-muted">
+                        Créditos consumidos
+                    </small>
+                    <h3 class="mb-0">
+                        {{ creditos_consumidos }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <small class="text-muted">
+                        Créditos liberados
+                    </small>
+                    <h3 class="mb-0 text-success">
+                        {{ creditos_liberados }}
+                    </h3>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Paquetes asociados -->
+
+    <div class="card mb-4">
+
+        <div class="card-header">
+            <strong>Paquetes asociados</strong>
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table align-middle mb-0">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Paquete</th>
+                        <th>Estado</th>
+                        <th>Estado del crédito</th>
+                        <th>Pago asociado</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for paquete in paquetes %}
+
+                    <tr>
+                        <td>{{ paquete.numero_paquete }}</td>
+
+                        <td>{{ paquete.get_estado_display }}</td>
+
+                        <td>
+                            {{ paquete.get_estado_credito_display }}
+                        </td>
+
+                        <td>
+
+                            {% if paquete.pago %}
+
+                                <a href="{% url 'web:pago_detalle' paquete.pago.pk %}">
+                                    {{ paquete.pago.codigo_pago }}
+                                </a>
+
+                            {% else %}
+
+                                <span class="text-muted">—</span>
+
+                            {% endif %}
+
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    <!-- Historial de intentos -->
+
+    <div class="card mb-4">
+
+        <div class="card-header">
+
+            <strong>Historial de procesamiento</strong>
+
+            <span class="badge bg-secondary ms-2">
+                {{ total_intentos }}
+            </span>
+
+        </div>
+
+        <div class="card-body border-bottom">
+
+            <div class="row g-3">
+
+                <div class="col-md-6">
+                    <small class="text-muted">
+                        Ejecuciones automáticas iniciadas
+                    </small>
+                    <h5 class="mb-0">{{ total_automaticos }}</h5>
+                </div>
+
+                <div class="col-md-6">
+                    <small class="text-muted">
+                        Ejecuciones autorizadas iniciadas
+                    </small>
+                    <h5 class="mb-0">{{ total_manuales }}</h5>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Intento</th>
+                        <th>Origen</th>
+                        <th>Estado</th>
+                        <th>Inicio</th>
+                        <th>Fin</th>
+                        <th>Error</th>
+                        <th>Auditoría</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for intento in intentos %}
+
+                    <tr>
+
+                        <td>{{ intento.numero_intento }}</td>
+
+                        <td>
+
+                            {% if intento.autorizado_por %}
+
+                                <span class="badge bg-primary">
+                                    Autorizado
+                                </span>
+
+                            {% else %}
+
+                                <span class="badge bg-secondary">
+                                    Automático
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+
+                            {% if intento.estado == "EXITOSO" %}
+
+                                <span class="badge bg-success">
+                                    {{ intento.get_estado_display }}
+                                </span>
+
+                            {% elif intento.estado == "PENDIENTE" or intento.estado == "EN_PROCESO" %}
+
+                                <span class="badge bg-info text-dark">
+                                    {{ intento.get_estado_display }}
+                                </span>
+
+                            {% else %}
+
+                                <span class="badge bg-danger">
+                                    {{ intento.get_estado_display }}
+                                </span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+                            {{ intento.fecha_inicio|date:"d/m/Y H:i:s"|default:"—" }}
+                        </td>
+
+                        <td>
+                            {{ intento.fecha_fin|date:"d/m/Y H:i:s"|default:"—" }}
+                        </td>
+
+                        <td>
+
+                            {% if intento.tipo_error %}
+
+                                <div class="fw-semibold text-break">
+                                    {{ intento.tipo_error }}
+                                </div>
+
+                                <small class="text-muted text-break">
+                                    {{ intento.mensaje_error }}
+                                </small>
+
+                            {% else %}
+
+                                <span class="text-muted">—</span>
+
+                            {% endif %}
+
+                        </td>
+
+                        <td>
+
+                            {% if intento.autorizado_por %}
+
+                                <div class="small mb-2">
+
+                                    <strong>Autorizado por:</strong>
+
+                                    <div>
+                                        {{ intento.autorizado_por.username }}
+                                    </div>
+
+                                    <div class="text-muted">
+                                        {{ intento.fecha_autorizacion|date:"d/m/Y H:i:s" }}
+                                    </div>
+
+                                    <div class="text-break">
+                                        {{ intento.motivo_autorizacion }}
+                                    </div>
+
+                                </div>
+
+                            {% endif %}
+
+                            {% if intento.fecha_cancelacion %}
+
+                                <div class="small">
+
+                                    <strong class="text-danger">
+                                        Cancelación definitiva
+                                    </strong>
+
+                                    <div>
+                                        Origen: {{ intento.get_origen_cancelacion_display|default:"No registrado" }}
+                                    </div>
+
+                                    <div>
+                                        Responsable:
+                                        {% if intento.origen_cancelacion == "AUTOMATICA" %}
+                                            Sistema
+                                        {% elif intento.cancelado_por %}
+                                            {{ intento.cancelado_por.username }}
+                                        {% else %}
+                                            No registrado
+                                        {% endif %}
+                                    </div>
+
+                                    <div class="text-muted">
+                                        {{ intento.fecha_cancelacion|date:"d/m/Y H:i:s" }}
+                                    </div>
+
+                                    <div class="text-break">
+                                        {{ intento.motivo_cancelacion }}
+                                    </div>
+
+                                </div>
+
+                            {% endif %}
+
+                            {% if not intento.autorizado_por and not intento.fecha_cancelacion %}
+
+                                <span class="text-muted">—</span>
+
+                            {% endif %}
+
+                        </td>
+
+                    </tr>
+
+                    {% empty %}
+
+                    <tr>
+                        <td colspan="7"
+                            class="text-center text-muted py-4">
+                            No existen intentos registrados.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    <!-- Autorización de reintento -->
+
+    {% if puede_reintentar %}
+
+        <div class="card mb-4">
+
+            <div class="card-header">
+                <strong>Autorizar reintento</strong>
+            </div>
+
+            <div class="card-body">
+
+                <p class="text-muted">
+                    Se autorizará una ejecución adicional
+                    utilizando los créditos actualmente reservados.
+                    Si vuelve a fallar, será necesaria
+                    una nueva autorización y el periodo de conservación
+                    comenzará nuevamente desde la finalización del nuevo
+                    intento fallido.
+                </p>
+
+                <p class="small text-muted">
+                    La autorización debe realizarse antes del
+                    {{ fecha_vencimiento|date:"d/m/Y H:i:s" }}.
+                </p>
+
+                <form method="post"
+                      action="{% url 'web:incidencia_reintentar' codigo_proceso %}">
+
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+
+                        <label for="motivo_reintento"
+                               class="form-label">
+                            Motivo de autorización
+                        </label>
+
+                        <textarea name="motivo"
+                                  id="motivo_reintento"
+                                  class="form-control"
+                                  rows="3"
+                                  maxlength="2000"
+                                  required></textarea>
+
+                    </div>
+
+                    <button type="submit"
+                            class="btn btn-success">
+                        Autorizar reintento
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    {% endif %}
+
+    <!-- Cancelación definitiva -->
+
+    {% if puede_cancelar %}
+
+        <div class="card border-danger mb-4">
+
+            <div class="card-header">
+                <strong class="text-danger">
+                    Cancelación definitiva
+                </strong>
+            </div>
+
+            <div class="card-body">
+
+                <div class="alert alert-warning">
+
+                    Esta acción liberará todos los créditos
+                    reservados de la operación e impedirá
+                    nuevos intentos de procesamiento.
+
+                    <strong>
+                        La cancelación es definitiva.
+                    </strong>
+
+                    <div class="mt-2">
+                        Los créditos se liberarán inmediatamente.
+                        La cancelación no reinicia el periodo de conservación
+                        de las fotografías.
+                        {% if incidencia_vencida %}
+                            El periodo ya venció; los archivos quedan
+                            elegibles para limpieza, siempre que cumplan
+                            las demás condiciones de eliminación.
+                        {% else %}
+                            Los archivos se conservarán hasta el
+                            {{ fecha_vencimiento|date:"d/m/Y H:i:s" }}
+                            y podrán eliminarse posteriormente mediante
+                            el proceso de limpieza.
+                        {% endif %}
+                    </div>
+
+                </div>
+
+                <form method="post"
+                      action="{% url 'web:incidencia_cancelar' codigo_proceso %}">
+
+                    {% csrf_token %}
+
+                    <div class="mb-3">
+
+                        <label for="motivo_cancelacion"
+                               class="form-label">
+                            Motivo de cancelación
+                        </label>
+
+                        <textarea name="motivo"
+                                  id="motivo_cancelacion"
+                                  class="form-control"
+                                  rows="3"
+                                  maxlength="2000"
+                                  required></textarea>
+
+                    </div>
+
+                    <button type="submit"
+                            class="btn btn-danger">
+                        Cancelar definitivamente
+                    </button>
+
+                </form>
+
+            </div>
+
+        </div>
+
+    {% endif %}
+
+    {% if not puede_reintentar and not puede_cancelar %}
+
+        <div class="alert alert-secondary">
+            No hay acciones administrativas disponibles
+            para el estado actual de esta operación
+            y su perfil de usuario.
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

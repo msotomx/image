@@ -1,0 +1,88 @@
+{% extends "web/base.html" %}
+
+{% block title %}Reportes{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between
+                align-items-center mb-4">
+
+        <div>
+            <h3 class="mb-1">Reportes</h3>
+
+            <p class="text-muted mb-0">
+                Consulta de pagos y consumo de créditos.
+            </p>
+        </div>
+
+        <a href="{% url 'web:inicio' %}"
+           class="btn btn-outline-secondary">
+            Regresar
+        </a>
+
+    </div>
+
+    <div class="row g-3">
+
+        {% for reporte in reportes %}
+
+        <div class="col-12 col-md-6 col-lg-4">
+
+            <div class="card h-100 shadow-sm">
+
+                <div class="card-body d-flex flex-column">
+
+                    <h5 class="card-title">
+                        {{ reporte.titulo }}
+                    </h5>
+
+                    <p class="card-text text-muted">
+                        {{ reporte.descripcion }}
+                    </p>
+
+                    <div class="mt-auto pt-3">
+
+                        {% if reporte.url_name %}
+
+                        <a href="{% url reporte.url_name %}"
+                           class="btn btn-primary">
+                            Consultar reporte
+                        </a>
+
+                        {% else %}
+
+                        <button type="button"
+                                class="btn btn-outline-secondary"
+                                disabled>
+                            Próximamente
+                        </button>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        {% empty %}
+
+        <div class="col-12">
+
+            <div class="alert alert-warning">
+                No tiene reportes disponibles.
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% endblock %}

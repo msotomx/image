@@ -1,20 +1,85 @@
 from django.utils import timezone
 from django.db.models import Q
+from django.db import transaction
 
-from web.models import IntentoEntrega, IntentoEntregaImagen
+from web.models import (
+    IntentoEntrega,
+    IntentoEntregaImagen,
+    PaqueteImagen,
+)
 
-
+@transaction.atomic
 def reclamar_imagen_whatsapp(entrega_imagen_id: int) -> bool:
     """
     Reclama una fotografía pendiente para su envío.
 
     True: PENDIENTE -> ENVIANDO.
-    False: la fotografía no estaba pendiente
-           o el intento no estaba ENVIANDO.
+    False: la fotografía no está disponible,
+           no estaba pendiente o el intento
+           no estaba ENVIANDO.
 
+    Coordina el bloqueo con la limpieza de fotografías.
     No envía mensajes ni modifica créditos.
     """
 
+    # Identificar la operación.
+    codigo_proceso = (
+        IntentoEntregaImagen.objects.filter(
+            pk=entrega_imagen_id,
+        )
+        .values_list(
+            "imagen__paquete__codigo_proceso",
+            flat=True,
+        )
+        .first()
+    )
+
+    if codigo_proceso is None:
+        return False
+
+    # Adquirir el mismo bloqueo utilizado por limpieza.
+    paquetes = list(
+        PaqueteImagen.objects.select_for_update()
+        .filter(codigo_proceso=codigo_proceso)
+        .order_by("pk")
+    )
+
+    if not paquetes:
+        return False
+
+    # Consultar nuevamente después de adquirir el bloqueo.
+    entrega = (
+        IntentoEntregaImagen.objects.select_related("imagen")
+        .filter(
+            pk=entrega_imagen_id,
+            imagen__paquete__in=paquetes,
+            estado=IntentoEntregaImagen.Estado.PENDIENTE,
+            intento__canal=IntentoEntrega.Canal.WHATSAPP,
+            intento__estado=IntentoEntrega.Estado.ENVIANDO,
+        )
+        .first()
+    )
+
+    if entrega is None:
+        return False
+
+    # Verificar que la fotografía siga disponible.
+    archivo = entrega.imagen.imagen_procesada
+
+    if not archivo or not archivo.storage.exists(archivo.name):
+        IntentoEntregaImagen.objects.filter(
+            pk=entrega_imagen_id,
+            estado=IntentoEntregaImagen.Estado.PENDIENTE,
+            intento__canal=IntentoEntrega.Canal.WHATSAPP,
+            intento__estado=IntentoEntrega.Estado.ENVIANDO,
+        ).update(
+            estado=IntentoEntregaImagen.Estado.ERROR,
+            mensaje_error="Archivo procesado no disponible.",
+        )
+
+        return False
+
+    # Conservar la actualización condicional original.
     actualizados = IntentoEntregaImagen.objects.filter(
         pk=entrega_imagen_id,
         estado=IntentoEntregaImagen.Estado.PENDIENTE,

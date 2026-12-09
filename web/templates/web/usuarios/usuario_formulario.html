@@ -1,0 +1,625 @@
+{% extends "web/base.html" %}
+
+{% block title %}Crear usuario | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="row justify-content-center">
+
+        <div class="col-lg-8">
+
+            <div class="d-flex justify-content-between align-items-center mb-4">
+
+                <div>
+
+                    <h3>{{ titulo }}</h3>
+
+                    <p class="text-muted mb-0">
+                        Registro de cuentas de acceso
+                    </p>
+
+                </div>
+
+                <a href="{% url 'web:usuarios_lista' %}"
+                   class="btn btn-outline-secondary">
+                    Volver
+                </a>
+
+            </div>
+
+            <form method="post">
+
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+
+                    <div class="alert alert-danger">
+
+                        {% for error in form.non_field_errors %}
+                            <div>{{ error }}</div>
+                        {% endfor %}
+
+                    </div>
+
+                {% endif %}
+
+                <!-- Perfil -->
+
+                <div class="card shadow-sm mb-4">
+
+                    <div class="card-header">
+                        <strong>1. Tipo de usuario</strong>
+                    </div>
+
+                    <div class="card-body">
+
+                        {% for radio in form.perfil %}
+
+                            <div class="form-check mb-2">
+
+                                {{ radio.tag }}
+
+                                <label class="form-check-label"
+                                       for="{{ radio.id_for_label }}">
+
+                                    {{ radio.choice_label }}
+
+                                </label>
+
+                            </div>
+
+                        {% endfor %}
+
+                        {% for error in form.perfil.errors %}
+
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+
+                        {% endfor %}
+
+                        <div id="descripcion_sector"
+                             class="alert alert-info mt-3 mb-0">
+
+                            El usuario Sector podrá administrar
+                            las Unidades de Venta pertenecientes
+                            a su Sector.
+
+                        </div>
+
+                        <div id="descripcion_staff"
+                             class="alert alert-info mt-3 mb-0 d-none">
+
+                            El usuario Staff tendrá acceso a las
+                            consultas globales y a las funciones
+                            operativas autorizadas.
+
+                            No estará asociado a un Sector
+                            ni a una Unidad de Venta.
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <!-- Asociación comercial -->
+
+                <div id="bloque_sector"
+                     class="card shadow-sm mb-4">
+
+                    <div class="card-header">
+                        <strong>2. Asociación comercial</strong>
+                    </div>
+
+                    <div class="card-body">
+
+                        <div class="mb-3">
+
+                            <label for="{{ form.estado.id_for_label }}"
+                                   class="form-label">
+                                {{ form.estado.label }}
+                            </label>
+
+                            {{ form.estado }}
+
+                            {% for error in form.estado.errors %}
+
+                                <div class="text-danger small">
+                                    {{ error }}
+                                </div>
+
+                            {% endfor %}
+
+                        </div>
+
+                        <div class="mb-3">
+
+                            <label for="{{ form.ciudad.id_for_label }}"
+                                   class="form-label">
+                                {{ form.ciudad.label }}
+                            </label>
+
+                            {{ form.ciudad }}
+
+                            {% for error in form.ciudad.errors %}
+
+                                <div class="text-danger small">
+                                    {{ error }}
+                                </div>
+
+                            {% endfor %}
+
+                        </div>
+
+                        <div class="mb-3">
+
+                            <label for="{{ form.sector.id_for_label }}"
+                                   class="form-label">
+                                {{ form.sector.label }}
+                            </label>
+
+                            {{ form.sector }}
+
+                            {% if form.sector.help_text %}
+
+                                <div class="form-text">
+                                    {{ form.sector.help_text }}
+                                </div>
+
+                            {% endif %}
+
+                            {% for error in form.sector.errors %}
+
+                                <div class="text-danger small">
+                                    {{ error }}
+                                </div>
+
+                            {% endfor %}
+
+                        </div>
+
+                        <div id="mensaje_catalogos"
+                             class="alert alert-warning d-none"
+                             role="alert">
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <!-- Credenciales -->
+
+                <div class="card shadow-sm mb-4">
+
+                    <div class="card-header">
+                        <strong>Datos de acceso</strong>
+                    </div>
+
+                    <div class="card-body">
+
+                        {% for campo in form %}
+
+                            {% if campo.name == "username" or campo.name == "email" or campo.name == "password1" or campo.name == "password2" %}
+
+                                <div class="mb-3">
+
+                                    <label for="{{ campo.id_for_label }}"
+                                           class="form-label">
+
+                                        {{ campo.label }}
+
+                                        {% if campo.field.required %}
+                                            <span class="text-danger">*</span>
+                                        {% endif %}
+
+                                    </label>
+
+                                    {{ campo }}
+
+                                    {% if campo.help_text %}
+
+                                        <div class="form-text">
+                                            {{ campo.help_text }}
+                                        </div>
+
+                                    {% endif %}
+
+                                    {% for error in campo.errors %}
+
+                                        <div class="text-danger small">
+                                            {{ error }}
+                                        </div>
+
+                                    {% endfor %}
+
+                                </div>
+
+                            {% endif %}
+
+                        {% endfor %}
+
+                    </div>
+
+                </div>
+
+                <div class="d-flex gap-2 mb-4">
+
+                    <button type="submit"
+                            class="btn btn-primary">
+
+                        Crear usuario
+
+                    </button>
+
+                    <a href="{% url 'web:usuarios_lista' %}"
+                       class="btn btn-outline-secondary">
+
+                        Cancelar
+
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const estado = document.getElementById("id_estado");
+    const ciudad = document.getElementById("id_ciudad");
+    const sector = document.getElementById("id_sector");
+
+    const bloqueSector = document.getElementById("bloque_sector");
+
+    const descripcionSector = document.getElementById(
+        "descripcion_sector"
+    );
+
+    const descripcionStaff = document.getElementById(
+        "descripcion_staff"
+    );
+
+    const mensaje = document.getElementById(
+        "mensaje_catalogos"
+    );
+
+    const perfiles = document.querySelectorAll(
+        'input[name="perfil"]'
+    );
+
+    const urlCiudades = "{% url 'web:ciudades_por_estado' 0 %}";
+
+    const urlSectores = "{% url 'web:sectores_disponibles_por_ciudad' 0 %}";
+
+    let solicitudCiudades = null;
+    let solicitudSectores = null;
+
+    function esStaff() {
+
+        const seleccionado = document.querySelector(
+            'input[name="perfil"]:checked'
+        );
+
+        return seleccionado && seleccionado.value === "STAFF";
+
+    }
+
+    function mostrarMensaje(texto) {
+
+        mensaje.textContent = texto;
+
+        mensaje.classList.toggle(
+            "d-none",
+            !texto
+        );
+
+    }
+
+    function limpiarSelect(select, texto) {
+
+        select.replaceChildren(
+            new Option(texto, "")
+        );
+
+    }
+
+    function cancelarCiudades() {
+
+        if (solicitudCiudades) {
+            solicitudCiudades.abort();
+        }
+
+    }
+
+    function cancelarSectores() {
+
+        if (solicitudSectores) {
+            solicitudSectores.abort();
+        }
+
+    }
+
+    function actualizarPerfil() {
+
+        const staff = esStaff();
+
+        bloqueSector.classList.toggle("d-none", staff);
+
+        descripcionSector.classList.toggle("d-none", staff);
+
+        descripcionStaff.classList.toggle("d-none", !staff);
+
+        mostrarMensaje("");
+
+        if (staff) {
+
+            cancelarCiudades();
+            cancelarSectores();
+
+            estado.value = "";
+
+            limpiarSelect(
+                ciudad,
+                "Seleccione una Ciudad"
+            );
+
+            limpiarSelect(
+                sector,
+                "Seleccione un Sector"
+            );
+
+        }
+
+        estado.disabled = staff;
+
+        ciudad.disabled = staff || !estado.value;
+
+        sector.disabled = staff || !ciudad.value;
+
+        estado.required = !staff;
+        ciudad.required = !staff;
+        sector.required = !staff;
+
+    }
+
+    async function cargarCiudades() {
+
+        cancelarCiudades();
+        cancelarSectores();
+
+        mostrarMensaje("");
+
+        limpiarSelect(
+            ciudad,
+            "Seleccione una Ciudad"
+        );
+
+        limpiarSelect(
+            sector,
+            "Seleccione un Sector"
+        );
+
+        ciudad.disabled = true;
+        sector.disabled = true;
+
+        if (!estado.value || esStaff()) {
+            return;
+        }
+
+        const estadoId = estado.value;
+
+        const controlador = new AbortController();
+
+        solicitudCiudades = controlador;
+
+        try {
+
+            const url = urlCiudades.replace(
+                "/0/",
+                `/${encodeURIComponent(estadoId)}/`
+            );
+
+            const respuesta = await fetch(url, {
+
+                signal: controlador.signal,
+
+                headers: {
+                    "Accept": "application/json"
+                }
+
+            });
+
+            if (!respuesta.ok) {
+
+                throw new Error(
+                    "No fue posible consultar las Ciudades."
+                );
+
+            }
+
+            const datos = await respuesta.json();
+
+            if (
+                controlador.signal.aborted ||
+                esStaff() ||
+                estado.value !== estadoId
+            ) {
+                return;
+            }
+
+            const ciudades = Array.isArray(datos)
+                ? datos
+                : datos.ciudades;
+
+            if (!Array.isArray(ciudades)) {
+                throw new Error("Respuesta inválida.");
+            }
+
+            ciudades.forEach(function (item) {
+
+                ciudad.add(
+                    new Option(item.nombre, item.id)
+                );
+
+            });
+
+            ciudad.disabled = false;
+
+            if (!ciudades.length) {
+
+                mostrarMensaje(
+                    "No existen Ciudades para este Estado."
+                );
+
+            }
+
+        } catch (error) {
+
+            if (error.name !== "AbortError") {
+
+                mostrarMensaje(
+                    "No fue posible cargar las Ciudades."
+                );
+
+            }
+
+        }
+
+    }
+
+    async function cargarSectores() {
+
+        cancelarSectores();
+
+        mostrarMensaje("");
+
+        limpiarSelect(
+            sector,
+            "Seleccione un Sector"
+        );
+
+        sector.disabled = true;
+
+        if (!ciudad.value || esStaff()) {
+            return;
+        }
+
+        const ciudadId = ciudad.value;
+
+        const controlador = new AbortController();
+
+        solicitudSectores = controlador;
+
+        try {
+
+            const url = urlSectores.replace(
+                "/0/",
+                `/${encodeURIComponent(ciudadId)}/`
+            );
+
+            const respuesta = await fetch(url, {
+
+                signal: controlador.signal,
+
+                headers: {
+                    "Accept": "application/json"
+                }
+
+            });
+
+            if (!respuesta.ok) {
+
+                throw new Error(
+                    "No fue posible consultar los Sectores."
+                );
+
+            }
+
+            const datos = await respuesta.json();
+
+            if (
+                controlador.signal.aborted ||
+                esStaff() ||
+                ciudad.value !== ciudadId
+            ) {
+                return;
+            }
+
+            const sectores = datos.sectores;
+
+            if (!Array.isArray(sectores)) {
+                throw new Error("Respuesta inválida.");
+            }
+
+            sectores.forEach(function (item) {
+
+                const texto = item.codigo_sector
+                    ? `${item.nombre} (${item.codigo_sector})`
+                    : item.nombre;
+
+                sector.add(
+                    new Option(texto, item.id)
+                );
+
+            });
+
+            sector.disabled = false;
+
+            if (!sectores.length) {
+
+                mostrarMensaje(
+                    "No existen Sectores disponibles sin cuenta de acceso."
+                );
+
+            }
+
+        } catch (error) {
+
+            if (error.name !== "AbortError") {
+
+                mostrarMensaje(
+                    "No fue posible cargar los Sectores."
+                );
+
+            }
+
+        }
+
+    }
+
+    perfiles.forEach(function (perfil) {
+
+        perfil.addEventListener(
+            "change",
+            actualizarPerfil
+        );
+
+    });
+
+    estado.addEventListener(
+        "change",
+        cargarCiudades
+    );
+
+    ciudad.addEventListener(
+        "change",
+        cargarSectores
+    );
+
+    actualizarPerfil();
+
+});
+
+</script>
+
+{% endblock %}

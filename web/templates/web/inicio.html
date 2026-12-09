@@ -8,15 +8,378 @@
 
     <h3 class="mb-4">Bienvenido a IMAGE ENGINE</h3>
 
-    {% if unidad_venta %}
+    {% if consulta_global %}
+        <!-- Identificación del perfil -->
+
+        {% if es_administrador %}
+
+            <div class="alert alert-primary mb-4">
+
+                <strong>Administrador</strong>
+
+                <div class="small">
+                    Panel de administración general de IMAGE ENGINE.
+                </div>
+
+            </div>
+
+        {% elif es_staff_operativo %}
+
+            <div class="alert alert-info mb-4">
+
+                <strong>Staff</strong>
+
+                <div class="small">
+                    Panel de consultas y operaciones de IMAGE ENGINE.
+                </div>
+
+            </div>
+
+        {% endif %}
+
+        {% if es_administrador %}
+
+            {% include "web/dashboard_admin.html" %}
+
+        {% endif %}
+
+        <!-- Pagos y créditos -->
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-primary text-white fw-bold">
+                Pagos y créditos
+            </div>
+
+            <div class="card-body">
+
+                <h5 class="card-title">
+                    Control de pagos
+                </h5>
+
+                {% if es_administrador %}
+
+                    <p class="text-muted">
+                        Registra pagos recibidos, asigna créditos
+                        a los Sectores y consulta los movimientos
+                        registrados.
+                    </p>
+
+                {% else %}
+
+                    <p class="text-muted">
+                        Consulta los pagos registrados y los
+                        créditos asignados a los Sectores.
+                    </p>
+
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2">
+
+                    {% if es_administrador %}
+
+                        <a href="{% url 'web:pago_manual_captura' %}"
+                           class="btn btn-primary">
+
+                            Registrar pago manual
+
+                        </a>
+
+                    {% endif %}
+
+                    <a href="{% url 'web:pagos_lista' %}"
+                       class="btn btn-outline-primary">
+
+                        Consultar pagos
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Catálogos -->
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-primary text-white fw-bold">
+
+                {% if es_administrador %}
+
+                    Administración de catálogos
+
+                {% else %}
+
+                    Consulta de catálogos
+
+                {% endif %}
+
+            </div>
+
+            <div class="card-body">
+
+                <h5 class="card-title">
+                    Catálogos generales
+                </h5>
+
+                {% if es_administrador %}
+
+                    <p class="text-muted">
+                        Administra la estructura geográfica
+                        y comercial de IMAGE ENGINE.
+                    </p>
+
+                {% else %}
+
+                    <p class="text-muted">
+                        Consulta la estructura geográfica
+                        y comercial de IMAGE ENGINE,
+                        incluyendo los saldos de los Sectores.
+                    </p>
+
+                {% endif %}
+
+                <div class="d-flex flex-wrap gap-2">
+
+                    <a href="{% url 'web:estados_lista' %}"
+                       class="btn btn-outline-primary">
+
+                        Estados
+
+                    </a>
+
+                    <a href="{% url 'web:ciudades_lista' %}"
+                       class="btn btn-outline-primary">
+
+                        Ciudades
+
+                    </a>
+
+                    <a href="{% url 'web:sectores_lista' %}"
+                       class="btn btn-outline-primary">
+
+                        Sectores
+
+                    </a>
+
+                    <a href="{% url 'web:unidades_venta_lista' %}"
+                       class="btn btn-outline-primary">
+
+                        Unidades de Venta
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- Operaciones de fotografías -->
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-primary text-white fw-bold">
+                Operaciones de fotografías
+            </div>
+
+            <div class="card-body">
+
+                <h5 class="card-title">
+                    Consulta de operaciones
+                </h5>
+
+                <p class="text-muted">
+                    Consulta las operaciones de procesamiento
+                    de fotografías, su estado, las imágenes
+                    generadas y los créditos utilizados.
+                </p>
+
+                <div class="d-flex flex-wrap gap-2">
+
+                    <a href="{% url 'web:historial_operaciones' %}"
+                       class="btn btn-outline-primary">
+
+                        Historial de operaciones
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- ENTREGAS WHATSAPP -->
+
+        <div class="card mb-3">
+
+            <div class="card-header bg-primary text-white fw-bold">
+                Entregas WhatsApp
+            </div>
+
+            <div class="card-body">
+
+                <p class="text-muted">
+                    Consulta y seguimiento de entregas,
+                    fotografías y eventos de WhatsApp.
+                </p>
+
+                <div class="d-flex flex-wrap gap-2">
+
+                    <a href="{% url 'web:entregas_whatsapp_lista' %}"
+                    class="btn btn-outline-primary">
+                        Consultar entregas
+                    </a>
+
+                    <a href="{% url 'web:eventos_whatsapp_lista' %}"
+                    class="btn btn-outline-primary">
+                        Consultar eventos
+                    </a>
+
+                    <a href="{% url 'web:entregas_pendientes_revision' %}"
+                    class="btn btn-outline-warning">
+                        Pendientes de revisión
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Incidencias de procesamiento -->
+
+        <div class="col-md-6 col-lg-4">
+
+            <div class="card h-100 shadow-sm">
+
+                <div class="card-body">
+
+                    <h5 class="card-title">
+                        Incidencias de procesamiento
+                    </h5>
+
+                    <p class="card-text text-muted">
+                        Consulta de operaciones suspendidas,
+                        historial de intentos y gestión de
+                        reintentos de procesamiento.
+                    </p>
+
+                    <div class="d-grid gap-2">
+
+                        <a href="{% url 'web:incidencias_lista' %}"
+                        class="btn btn-outline-primary">
+                            Consultar incidencias
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- Administración de usuarios -->
+
+        {% if es_administrador %}
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-primary text-white">
+                    Administración de usuarios
+                </div>
+
+                <div class="card-body">
+
+                    <h5 class="card-title">
+                        Cuentas de acceso
+                    </h5>
+
+                    <p class="text-muted">
+                        Consulta las cuentas de acceso del sistema
+                        y registra nuevos usuarios de Sector y Staff.
+                    </p>
+
+                    <div class="d-flex flex-wrap gap-2">
+
+                        <a href="{% url 'web:usuarios_lista' %}"
+                           class="btn btn-outline-primary">
+
+                            Consultar usuarios
+
+                        </a>
+
+                        <a href="{% url 'web:usuario_nuevo' %}"
+                           class="btn btn-primary">
+
+                            Crear usuario
+
+                        </a>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        {% endif %}
+
+
+    {% elif unidad_venta %}
+
+        <!-- Dashboard de Unidad de Venta -->
 
         <div class="card shadow-sm">
+
             <div class="card-header bg-primary text-white">
                 Unidad de Venta
             </div>
 
             <div class="card-body">
-                <h5>{{ unidad_venta.nombre }}</h5>
+
+                <h5>
+
+                    {{ unidad_venta.nombre }}
+
+                    {% if unidad_venta.activo %}
+
+                        <span class="badge bg-success">
+                            Activa
+                        </span>
+
+                    {% else %}
+
+                        <span class="badge bg-secondary">
+                            Inactiva
+                        </span>
+
+                    {% endif %}
+
+                </h5>
+
+                {% if not unidad_venta.activo %}
+
+                    <div class="alert alert-warning mt-3">
+
+                        Tu Unidad de Venta está inactiva.
+
+                        No puedes iniciar nuevas operaciones
+                        de procesamiento de fotografías.
+
+                        Puedes consultar y concluir las operaciones
+                        previamente iniciadas.
+
+                        Contacta al responsable de tu Sector.
+
+                    </div>
+
+                {% endif %}
 
                 <p class="mb-1">
                     <strong>Sector:</strong>
@@ -28,100 +391,181 @@
                     {{ unidad_venta.sector.codigo_sector }}
                 </p>
 
+
                 {% if creditos_disponibles is not None %}
 
-                <div class="card shadow-sm mb-4">
-                    <div class="card-body">
+                    <div class="card shadow-sm mt-3 mb-4">
 
-                        <h5 class="card-title">
-                            Saldo de créditos
-                        </h5>
+                        <div class="card-body">
 
-                        <div class="d-flex align-items-center gap-3">
+                            <h5 class="card-title">
+                                Saldo de créditos
+                            </h5>
 
-                            <div>
-                                <span class="display-5 fw-bold text-primary">
-                                    {{ creditos_disponibles }}
-                                </span>
-                            </div>
+                            <div class="d-flex align-items-center gap-3">
 
-                            <div class="text-muted">
-                                Créditos disponibles
-                                <div class="small">
-                                    Saldo compartido por las Unidades de Venta
-                                    del Sector.
+                                <div>
+
+                                    <span class="display-5 fw-bold text-primary">
+
+                                        {{ creditos_disponibles }}
+
+                                    </span>
+
                                 </div>
+
+                                <div class="text-muted">
+
+                                    Créditos disponibles
+
+                                    <div class="small">
+
+                                        Saldo compartido por las Unidades
+                                        de Venta del Sector.
+
+                                    </div>
+
+                                </div>
+
                             </div>
+
+                            {% if unidad_venta.activo %}
+
+                                {% if creditos_disponibles == 0 %}
+
+                                    <div class="alert alert-warning mt-3 mb-0">
+
+                                        No hay créditos disponibles para
+                                        procesar fotografías.
+
+                                    </div>
+
+                                {% elif creditos_disponibles == 1 %}
+
+                                    <div class="alert alert-info mt-3 mb-0">
+
+                                        Puedes enviar una fotografía
+                                        y generar 3 imágenes.
+
+                                    </div>
+
+                                {% else %}
+
+                                    <div class="alert alert-success mt-3 mb-0">
+
+                                        Puedes enviar una fotografía
+                                        y generar 6 imágenes.
+
+                                    </div>
+
+                                {% endif %}
+
+                            {% endif %}
 
                         </div>
 
-                        {% if creditos_disponibles == 0 %}
-                            <div class="alert alert-warning mt-3 mb-0">
-                                No hay créditos disponibles para procesar fotografías.
-                            </div>
-                        {% elif creditos_disponibles == 1 %}
-                            <div class="alert alert-info mt-3 mb-0">
-                                Puedes enviar una fotografía y generar 3 imágenes.
-                            </div>
-                        {% else %}
-                            <div class="alert alert-success mt-3 mb-0">
-                                Puedes enviar una fotografía y generar 6 imágenes.
-                            </div>
-                        {% endif %}
-
                     </div>
-                </div>
 
                 {% endif %}
-                
-                <div class="mt-4">
-                    <a href="{% url 'web:recibir_fotografia' %}"
-                    class="btn btn-primary">
-                        Enviar fotografía
-                    </a>
+
+
+                <div class="mt-4 d-flex flex-wrap gap-2">
+
+                    {% if unidad_venta.activo %}
+
+                        <a href="{% url 'web:recibir_fotografia' %}"
+                           class="btn btn-primary">
+
+                            Enviar fotografía
+
+                        </a>
+
+                    {% endif %}
+
                     <a href="{% url 'web:historial_operaciones' %}"
-                    class="btn btn-outline-primary">
+                       class="btn btn-outline-primary">
+
                         Historial de operaciones
+
                     </a>
 
                 </div>
 
-
             </div>
+
         </div>
+
 
     {% elif sector %}
 
+        <!-- Dashboard de Sector -->
+
         <div class="card shadow-sm">
+
             <div class="card-header bg-success text-white">
                 Sector
             </div>
 
             <div class="card-body">
+
                 <h5>{{ sector.nombre }}</h5>
 
-                <p class="mb-0">
+                <p class="mb-1">
+
                     <strong>Código:</strong>
                     {{ sector.codigo_sector }}
+
                 </p>
+
+                <p class="mb-0">
+
+                    <strong>Ciudad:</strong>
+                    {{ sector.ciudad.nombre }}
+
+                </p>
+
+                {% if user.is_active %}
+
+                    <hr>
+
+                    <h5 class="card-title">
+                        Administración de Unidades de Venta
+                    </h5>
+
+                    <p class="text-muted">
+                        Registra y administra las Unidades
+                        de Venta que pertenecen a tu Sector,
+                        así como sus cuentas de acceso.
+                    </p>
+
+                    <a href="{% url 'web:unidades_venta_lista' %}"
+                       class="btn btn-outline-primary">
+
+                        Mis Unidades de Venta
+
+                    </a>
+
+                {% endif %}
+
             </div>
+
         </div>
 
-    {% elif user.is_staff %}
-
-        <div class="alert alert-info">
-            Acceso de administrador de IMAGE ENGINE.
-        </div>
 
     {% else %}
 
         <div class="alert alert-warning">
-            Tu usuario no tiene asignado un Sector
-            ni una Unidad de Venta.
+
+            Tu usuario no tiene un perfil operativo
+            o una entidad comercial asignada.
+
+            Contacta al administrador de IMAGE ENGINE.
+
         </div>
 
     {% endif %}
 
+    {% include "web/reportes/acceso.html" %}
 </div>
 
 {% endblock %}

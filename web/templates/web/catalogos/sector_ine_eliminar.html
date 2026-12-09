@@ -1,0 +1,57 @@
+{% extends "web/base.html" %}
+
+{% block title %}Eliminar INE | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="mb-3">
+        Eliminar documento INE
+    </h3>
+
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <p>
+                Sector:
+                <strong>
+                    {{ sector.codigo_sector }} —
+                    {{ sector.nombre }}
+                </strong>
+            </p>
+
+            <div class="alert alert-warning">
+
+                El documento INE será retirado del Sector
+                y eliminado del almacenamiento privado.
+
+                Esta operación no modifica los datos
+                comerciales, pagos ni créditos del Sector.
+
+            </div>
+
+            <form method="post">
+
+                {% csrf_token %}
+
+                <button type="submit"
+                        class="btn btn-danger">
+                    Confirmar eliminación
+                </button>
+
+                <a href="{% url 'web:sector_detalle' sector.pk %}"
+                   class="btn btn-outline-secondary">
+                    Cancelar
+                </a>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

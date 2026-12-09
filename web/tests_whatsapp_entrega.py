@@ -1,3 +1,5 @@
+from io import BytesIO
+from PIL import Image
 from types import SimpleNamespace  
 from django.test import TestCase
 from unittest.mock import MagicMock, patch
@@ -23,10 +25,12 @@ class WhatsAppEntregaTests(TestCase):
     @patch("web.services.whatsapp_entrega.enviar_imagen_whatsapp_meta")
     @patch("web.services.whatsapp_entrega.subir_imagen_whatsapp_meta")
     @patch("web.services.whatsapp_entrega.IntentoEntregaImagen")
+    @patch("web.services.whatsapp_entrega.leer_fotografia_whatsapp")
     @patch("web.services.whatsapp_entrega.reclamar_imagen_whatsapp")
     def test_flujo_whatsapp(
         self,
         reclamar,
+        leer_fotografia,
         modelo,
         subir,
         enviar,
@@ -36,9 +40,20 @@ class WhatsAppEntregaTests(TestCase):
         cerrar_entrega,
     ):
         reclamar.return_value = True
+        with BytesIO() as buffer:
+            with Image.new(
+                "RGB",
+                (1200, 1600),
+                (30, 100, 180),
+            ) as fotografia:
+                fotografia.save(buffer, format="PNG")
 
-        archivo = MagicMock()
-        archivo.__enter__.return_value = archivo
+            contenido_png = buffer.getvalue()
+
+        leer_fotografia.return_value = (
+            contenido_png,
+            "imagenes/procesadas/fotografia.png",
+        )
 
         imagen = SimpleNamespace(
             imagen_procesada=MagicMock(),
@@ -49,7 +64,6 @@ class WhatsAppEntregaTests(TestCase):
                 ENVIADA="ENVIADA",
             ),
         )
-        imagen.imagen_procesada.open.return_value = archivo
 
         entrega = SimpleNamespace(
             imagen=imagen,
@@ -62,7 +76,40 @@ class WhatsAppEntregaTests(TestCase):
 
         modelo.objects.select_related.return_value.get.return_value = entrega
 
-        subir.return_value = "MEDIA_PRUEBA"
+        def validar_archivo_meta(
+            *,
+            access_token,
+            phone_number_id,
+            archivo,
+        ):
+            self.assertIsInstance(archivo, BytesIO)
+
+            self.assertEqual(
+                archivo.name,
+                "fotografia.jpg",
+            )
+
+            self.assertEqual(archivo.tell(), 0)
+
+            self.assertLessEqual(
+                len(archivo.getvalue()),
+                4_500_000,
+            )
+
+            with Image.open(
+                BytesIO(archivo.getvalue())
+            ) as fotografia:
+                self.assertEqual(fotografia.format, "JPEG")
+                self.assertEqual(fotografia.mode, "RGB")
+                self.assertEqual(
+                    fotografia.size,
+                    (1200, 1600),
+                )
+
+            return "MEDIA_PRUEBA"
+
+        subir.side_effect = validar_archivo_meta
+
         enviar.return_value = "wamid.PRUEBA"
         confirmar.return_value = True
 
@@ -76,6 +123,18 @@ class WhatsAppEntregaTests(TestCase):
         resultado = enviar_fotografia_whatsapp(**argumentos)
 
         self.assertEqual(resultado, "wamid.PRUEBA")
+        leer_fotografia.assert_called_once_with(999)
+
+        imagen.imagen_procesada.open.assert_not_called()
+
+        subir.assert_called_once()
+
+        enviar.assert_called_once_with(
+            access_token="TOKEN_SIMULADO",
+            phone_number_id="PHONE_SIMULADO",
+            telefono_destino="5216561234567",
+            media_id="MEDIA_PRUEBA",
+        )        
         confirmar.assert_called_once_with(999, "wamid.PRUEBA")
         registrar_error.assert_not_called()
         registrar_incierto.assert_not_called()
@@ -203,17 +262,25 @@ class WhatsAppEntregaTests(TestCase):
         "web.services.whatsapp_entrega.IntentoEntregaImagen.objects"
     )
     @patch(
+        "web.services.whatsapp_entrega.preparar_imagen_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.leer_fotografia_whatsapp"
+    )    
+    @patch(
         "web.services.whatsapp_entrega.reclamar_imagen_whatsapp"
     )
     def test_cierre_automatico_despues_de_aceptacion(
         self,
         reclamar,
+        leer_fotografia,
+        preparar_fotografia,
         objetos,
         subir,
         enviar,
         confirmar,
         cerrar,
-    ):
+    ):    
         from unittest.mock import MagicMock
 
         from web.services.whatsapp_entrega import (
@@ -221,6 +288,14 @@ class WhatsAppEntregaTests(TestCase):
         )
 
         reclamar.return_value = True
+        leer_fotografia.return_value = (
+            b"contenido simulado",
+            "fotografia.png",
+        )
+
+        preparar_fotografia.return_value = BytesIO(
+            b"jpeg simulado"
+        )
 
         entrega = MagicMock()
         entrega.intento_id = 123
@@ -268,23 +343,39 @@ class WhatsAppEntregaTests(TestCase):
         "web.services.whatsapp_entrega.IntentoEntregaImagen.objects"
     )
     @patch(
+        "web.services.whatsapp_entrega.preparar_imagen_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.leer_fotografia_whatsapp"
+    )    
+    @patch(
         "web.services.whatsapp_entrega.reclamar_imagen_whatsapp"
     )
     def test_conservar_meta_message_id_en_envio_incierto(
         self,
         reclamar,
+        leer_fotografia,
+        preparar_fotografia,
         objetos,
         subir,
         enviar,
         confirmar,
         registrar_incierto,
-    ):
+    ):    
         from unittest.mock import MagicMock
         from web.services.whatsapp_entrega import (
             enviar_fotografia_whatsapp,
         )
 
         reclamar.return_value = True
+        leer_fotografia.return_value = (
+            b"contenido simulado",
+            "fotografia.png",
+        )
+
+        preparar_fotografia.return_value = BytesIO(
+            b"jpeg simulado"
+        )
 
         entrega = MagicMock()
         entrega.imagen.seleccionada = True
@@ -501,6 +592,15 @@ class WhatsAppEntregaTests(TestCase):
         ) as modelo, patch(
             "web.services.whatsapp_entrega.subir_imagen_whatsapp_meta",
             return_value="MEDIA_PRUEBA",
+        ), patch(
+            "web.services.whatsapp_entrega.leer_fotografia_whatsapp",
+            return_value=(
+                b"contenido simulado",
+                "fotografia.png",
+            ),
+        ), patch(
+            "web.services.whatsapp_entrega.preparar_imagen_whatsapp",
+            return_value=BytesIO(b"jpeg simulado"),
         ):
             imagen = SimpleNamespace(
                 imagen_procesada=MagicMock(),
@@ -511,8 +611,6 @@ class WhatsAppEntregaTests(TestCase):
                     ENVIADA="ENVIADA",
                 ),
             )
-
-            imagen.imagen_procesada.open.return_value = MagicMock()
 
             entrega = SimpleNamespace(
                 imagen=imagen,
@@ -679,8 +777,12 @@ class WhatsAppEntregaTests(TestCase):
         "web.services.whatsapp_recuperacion."
         "siguiente_reintento_whatsapp"
     )
+    @patch(
+        "web.services.whatsapp_recuperacion.PaqueteImagen"
+    )
     def test_preparar_reintento_automatico_whatsapp(
         self,
+        modelo_paquete,
         siguiente,
         crear_intento,
         modelo_imagen,
@@ -691,15 +793,35 @@ class WhatsAppEntregaTests(TestCase):
             preparar_reintento_automatico_whatsapp,
         )
 
+        # Simular un archivo procesado disponible.
+        archivo = MagicMock()
+        archivo.name = "imagenes/procesadas/prueba.png"
+        archivo.storage.exists.return_value = True
+
         original = SimpleNamespace(
             pk=125,
-            imagen=SimpleNamespace(pk=50),
+            imagen=SimpleNamespace(
+                pk=50,
+                imagen_procesada=archivo,
+            ),
             intento=SimpleNamespace(
                 codigo_proceso="PROCESO-001",
                 destinatario="5216561234567",
             ),
         )
 
+        # Simular la identificación de la operación.
+        modelo_imagen.objects.filter.return_value \
+            .values_list.return_value.get.return_value = (
+                "PROCESO-001"
+            )
+
+        # Simular el bloqueo de los paquetes.
+        modelo_paquete.objects.select_for_update.return_value \
+            .filter.return_value.order_by.return_value = [
+                SimpleNamespace(pk=10),
+            ]
+        
         modelo_imagen.objects.select_for_update.return_value \
             .select_related.return_value.get.return_value = original
 
@@ -719,7 +841,24 @@ class WhatsAppEntregaTests(TestCase):
 
         self.assertEqual(resultado, (200, 1))
         listo.assert_called_once_with(125)
-        
+
+        modelo_paquete.objects.select_for_update \
+            .assert_called_once_with()
+
+        modelo_paquete.objects.select_for_update.return_value \
+            .filter.assert_called_once_with(
+                codigo_proceso="PROCESO-001",
+            )
+
+        modelo_paquete.objects.select_for_update.return_value \
+            .filter.return_value.order_by.assert_called_once_with(
+                "pk",
+            )
+
+        archivo.storage.exists.assert_called_once_with(
+            archivo.name
+        )
+
         crear_intento.assert_called_once_with(
             codigo_proceso="PROCESO-001",
             canal=IntentoEntrega.Canal.WHATSAPP,
@@ -745,8 +884,12 @@ class WhatsAppEntregaTests(TestCase):
         "web.services.whatsapp_recuperacion."
         "IntentoEntregaImagen"
     )
+    @patch(
+        "web.services.whatsapp_recuperacion.PaqueteImagen"
+    )
     def test_reintento_whatsapp_antes_de_cinco_minutos(
         self,
+        modelo_paquete,
         modelo_imagen,
         listo,
         crear_intento,
@@ -760,6 +903,16 @@ class WhatsAppEntregaTests(TestCase):
         modelo_imagen.objects.select_for_update.return_value \
             .select_related.return_value.get.return_value = entrega
 
+        modelo_imagen.objects.filter.return_value \
+            .values_list.return_value.get.return_value = (
+                "PROCESO-001"
+            )
+
+        modelo_paquete.objects.select_for_update.return_value \
+            .filter.return_value.order_by.return_value = [
+                SimpleNamespace(pk=10),
+            ]
+        
         resultado = preparar_reintento_automatico_whatsapp(125)
 
         self.assertIsNone(resultado)
@@ -1407,6 +1560,138 @@ class WhatsAppEntregaTests(TestCase):
         self.assertFalse(resultado)
         filtrar.assert_not_called()
 
+    @override_settings(WHATSAPP_ENVIO_HABILITADO=True)
+    @patch(
+        "web.services.whatsapp_entrega.registrar_envio_imagen_incierto_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.registrar_error_envio_imagen_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.confirmar_aceptacion_imagen_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.enviar_imagen_whatsapp_meta"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.subir_imagen_whatsapp_meta"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.preparar_imagen_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.leer_fotografia_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.IntentoEntregaImagen"
+    )
+    @patch(
+        "web.services.whatsapp_entrega.reclamar_imagen_whatsapp"
+    )
+    def test_error_preparacion_whatsapp_no_contacta_meta(
+        self,
+        reclamar,
+        modelo,
+        leer,
+        preparar,
+        subir,
+        enviar,
+        confirmar,
+        registrar_error,
+        registrar_incierto,
+    ):
+        reclamar.return_value = True
+
+        imagen = SimpleNamespace(
+            imagen_procesada=MagicMock(),
+            seleccionada=True,
+            estado_proceso="PROCESADA",
+            EstadoProceso=SimpleNamespace(
+                PROCESADA="PROCESADA",
+                ENVIADA="ENVIADA",
+            ),
+        )
+
+        entrega = SimpleNamespace(
+            imagen=imagen,
+            intento_id=100,
+            intento=SimpleNamespace(
+                destinatario="5216561234567",
+            ),
+        )
+
+        modelo.objects.select_related.return_value.get.return_value = (
+            entrega
+        )
+
+        argumentos = {
+            "entrega_imagen_id": 999,
+            "access_token": "TOKEN_SIMULADO",
+            "phone_number_id": "PHONE_SIMULADO",
+        }
+
+        # Caso 1: falla la lectura protegida.
+        leer.side_effect = ValueError(
+            "Archivo procesado no disponible."
+        )
+
+        resultado = enviar_fotografia_whatsapp(
+            **argumentos
+        )
+
+        self.assertIsNone(resultado)
+
+        leer.assert_called_once_with(999)
+        preparar.assert_not_called()
+
+        registrar_error.assert_called_once_with(
+            999,
+            "Fase PREPARACION: Archivo procesado no disponible.",
+        )
+
+        subir.assert_not_called()
+        enviar.assert_not_called()
+        confirmar.assert_not_called()
+        registrar_incierto.assert_not_called()
+
+        # Caso 2: falla la preparación JPEG.
+        leer.reset_mock()
+        registrar_error.reset_mock()
+
+        leer.side_effect = None
+        leer.return_value = (
+            b"contenido simulado",
+            "fotografia.png",
+        )
+
+        preparar.side_effect = ValueError(
+            "La fotografía supera el tamaño máximo permitido para WhatsApp."
+        )
+
+        resultado = enviar_fotografia_whatsapp(
+            **argumentos
+        )
+
+        self.assertIsNone(resultado)
+
+        leer.assert_called_once_with(999)
+
+        preparar.assert_called_once_with(
+            b"contenido simulado",
+            "fotografia.png",
+        )
+
+        registrar_error.assert_called_once_with(
+            999,
+            "Fase PREPARACION: La fotografía supera el tamaño máximo permitido para WhatsApp.",
+        )
+
+        subir.assert_not_called()
+        enviar.assert_not_called()
+        confirmar.assert_not_called()
+        registrar_incierto.assert_not_called()
+
+        imagen.imagen_procesada.open.assert_not_called()
         
 # ***
 class WhatsAppValidacionClienteTests(TestCase):

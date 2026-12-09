@@ -1,0 +1,323 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de pago | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="row justify-content-center">
+
+        <div class="col-lg-9">
+
+            <div class="d-flex flex-wrap
+                        justify-content-between
+                        align-items-center gap-2 mb-4">
+
+                <h3 class="mb-0">Detalle del pago</h3>
+
+                <a href="{% url 'web:pagos_lista' %}"
+                   class="btn btn-outline-secondary">
+                    Volver a consulta
+                </a>
+
+            </div>
+
+            {% if pago.tipo_registro == "PRUEBA" %}
+
+                <div class="alert alert-warning">
+
+                    <strong>Recarga de prueba.</strong>
+
+                    Este registro no representa
+                    un ingreso real.
+
+                </div>
+
+            {% elif pago.tipo_registro == "ANTERIOR" %}
+
+                <div class="alert alert-secondary">
+
+                    Registro anterior sin información
+                    completa de forma de pago.
+
+                </div>
+
+            {% endif %}
+
+            {% if pago.cancelado %}
+
+                <div class="alert alert-danger">
+                    Este pago está cancelado.
+                </div>
+
+            {% endif %}
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header bg-primary text-white">
+                    Información del pago
+                </div>
+
+                <div class="card-body p-4">
+
+                    <p class="text-muted mb-1">
+                        Código del pago
+                    </p>
+
+                    <p class="fw-bold text-break">
+                        {{ pago.codigo_pago }}
+                    </p>
+
+                    <hr>
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-5">Ciudad</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.sector.ciudad.nombre }}
+                        </dd>
+
+                        <dt class="col-sm-5">Estado</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.sector.ciudad.estado.nombre }}
+                        </dd>
+
+                        <dt class="col-sm-5">Sector</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.sector.codigo_sector }} -
+                            {{ pago.sector.nombre }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha real del pago</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.fecha_pago|date:"d/m/Y" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Forma de pago</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.get_forma_pago_display|default:"Sin registrar" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Referencia</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ pago.referencia_pago|default:"Sin referencia" }}
+                        </dd>
+
+                        <dt class="col-sm-5">
+
+                            {% if pago.tipo_registro == "PRUEBA" %}
+                                Importe simulado
+                            {% elif pago.tipo_registro == "ANTERIOR" %}
+                                Importe registrado
+                            {% else %}
+                                Importe recibido
+                            {% endif %}
+
+                        </dt>
+
+                        <dd class="col-sm-7 fw-bold text-primary">
+                            ${{ pago.importe_pagado|floatformat:2 }} MXN
+                        </dd>
+
+                        <dt class="col-sm-5">Precio por crédito</dt>
+                        <dd class="col-sm-7">
+                            ${{ pago.precio_unitario|floatformat:2 }} MXN
+                        </dd>
+
+                        <dt class="col-sm-5">Año / Semana ISO</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.anio }} / {{ pago.semana }}
+                        </dd>
+
+                        <dt class="col-sm-5">Observaciones</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ pago.observaciones|default:"Sin observaciones"|linebreaksbr }}
+                        </dd>
+
+                    </dl>
+
+                </div>
+
+            </div>
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header">
+                    <strong>Control de créditos del pago</strong>
+                </div>
+
+                <div class="card-body">
+
+                    <div class="row g-3">
+
+                        <div class="col-6 col-lg-3">
+
+                            <div class="card bg-light h-100">
+
+                                <div class="card-body text-center">
+
+                                    <div class="text-muted small">
+                                        Adquiridos
+                                    </div>
+
+                                    <div class="display-6 fw-bold text-primary">
+                                        {{ pago.paquetes_pagados }}
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <div class="col-6 col-lg-3">
+
+                            <div class="card bg-light h-100">
+
+                                <div class="card-body text-center">
+
+                                    <div class="text-muted small">
+                                        Consumidos
+                                    </div>
+
+                                    <div class="display-6 fw-bold">
+                                        {{ pago.creditos_usados }}
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <div class="col-6 col-lg-3">
+
+                            <div class="card bg-light h-100">
+
+                                <div class="card-body text-center">
+
+                                    <div class="text-muted small">
+                                        Reservados
+                                    </div>
+
+                                    <div class="display-6 fw-bold text-warning">
+                                        {{ pago.creditos_reservados }}
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                        <div class="col-6 col-lg-3">
+
+                            <div class="card bg-light h-100">
+
+                                <div class="card-body text-center">
+
+                                    <div class="text-muted small">
+                                        Disponibles
+                                    </div>
+
+                                    <div class="display-6 fw-bold text-success">
+                                        {{ creditos_disponibles }}
+                                    </div>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                    <div class="mt-3">
+
+                        {% if pago.cancelado %}
+
+                            <span class="badge text-bg-danger">
+                                Pago cancelado
+                            </span>
+
+                        {% elif pago.pago_consumido %}
+
+                            <span class="badge text-bg-secondary">
+                                Totalmente consumido
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge text-bg-primary">
+                                No consumido totalmente
+                            </span>
+
+                        {% endif %}
+
+                    </div>
+
+                    <p class="small text-muted mt-3 mb-0">
+
+                        Los créditos mostrados corresponden
+                        exclusivamente a este pago, no al saldo
+                        total del Sector.
+
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="card shadow-sm mb-4">
+
+                <div class="card-header">
+                    <strong>Auditoría del registro</strong>
+                </div>
+
+                <div class="card-body">
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-5">Registrado por</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.registrado_por.username|default:"Sin registro" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha de registro</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.fecha_registro|date:"d/m/Y H:i"|default:"Sin registro" }}
+                        </dd>
+
+                    </dl>
+
+                </div>
+
+            </div>
+
+            <div class="d-flex flex-wrap
+                        justify-content-between gap-2">
+
+                <a href="{% url 'web:pagos_lista' %}"
+                   class="btn btn-outline-secondary">
+                    Volver a consulta
+                </a>
+
+                {% if es_administrador %}
+
+                    <a href="{% url 'web:pago_manual_captura' %}"
+                    class="btn btn-primary">
+                        Registrar otro pago
+                    </a>
+
+                {% endif %}
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

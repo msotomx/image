@@ -1,0 +1,585 @@
+{% extends "web/reportes/base_reporte.html" %}
+
+{% block resultado_reporte %}
+
+<!-- ====================================== -->
+<!-- IDENTIFICACION DE LA UNIDAD DE VENTA   -->
+<!-- ====================================== -->
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-body">
+
+        <h5 class="mb-2">
+
+            {{ resultado.unidad_venta_nombre }}
+
+            {% if not resultado.activa %}
+                <small class="text-muted">
+                    (Inactiva)
+                </small>
+            {% endif %}
+
+        </h5>
+
+        <div class="row">
+
+            <div class="col-md-6">
+
+                <span class="text-muted">
+                    Sector:
+                </span>
+
+                {{ resultado.sector_nombre }}
+
+            </div>
+
+            <div class="col-md-6">
+
+                <span class="text-muted">
+                    Ciudad:
+                </span>
+
+                {{ resultado.ciudad_nombre }}
+
+            </div>
+
+        </div>
+
+        {% if resultado.periodo_en_curso %}
+
+            <div class="text-muted small mt-2">
+
+                Información actualizada al
+                {{ resultado.corte_final|date:"d/m/Y H:i" }}.
+
+                No incluye movimientos futuros.
+
+            </div>
+
+        {% endif %}
+
+    </div>
+
+</div>
+
+
+<!-- ====================================== -->
+<!-- INDICADORES PRINCIPALES                -->
+<!-- ====================================== -->
+
+<div class="row row-cols-1 row-cols-sm-2
+            row-cols-lg-4 g-3 mb-3">
+
+    <!-- CONSUMIDOS -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Créditos consumidos
+                </div>
+
+                <div class="fs-3 fw-bold text-danger">
+
+                    {{ resultado.total_creditos|default_if_none:"N/D" }}
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- RESERVADOS INICIALES -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Reservados iniciales
+                </div>
+
+                <div class="fs-3 fw-bold">
+
+                    {{ resultado.creditos_reservados_iniciales|default_if_none:"N/D" }}
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- RESERVADOS FINALES -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Reservados finales
+                </div>
+
+                <div class="fs-3 fw-bold text-warning">
+
+                    {{ resultado.creditos_reservados_finales|default_if_none:"N/D" }}
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- RESERVADOS NETOS -->
+
+    <div class="col">
+
+        <div class="card h-100 shadow-sm">
+
+            <div class="card-body">
+
+                <div class="text-muted small">
+                    Reservados netos
+                </div>
+
+                <div class="fs-3 fw-bold">
+
+                    {{ resultado.creditos_reservados|default_if_none:"N/D" }}
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ====================================== -->
+<!-- RESUMEN COMPLEMENTARIO                 -->
+<!-- ====================================== -->
+
+<div class="card bg-light mb-4">
+
+    <div class="card-body py-3">
+
+        <div class="row text-center">
+
+            <div class="col-6 col-md-3 mb-2">
+
+                <div class="text-muted small">
+                    Nuevas reservas
+                </div>
+
+                <div class="fs-5 fw-semibold">
+
+                    {{ resultado.total_nuevas_reservas }}
+
+                </div>
+
+            </div>
+
+            <div class="col-6 col-md-3 mb-2">
+
+                <div class="text-muted small">
+                    Créditos liberados
+                </div>
+
+                <div class="fs-5 fw-semibold">
+
+                    {{ resultado.total_liberados|default_if_none:"N/D" }}
+
+                </div>
+
+            </div>
+
+            <div class="col-6 col-md-3 mb-2">
+
+                <div class="text-muted small">
+                    Días con movimientos
+                </div>
+
+                <div class="fs-5 fw-semibold">
+
+                    {{ resultado.dias_con_movimientos }}
+
+                </div>
+
+            </div>
+
+            <div class="col-6 col-md-3 mb-2">
+
+                <div class="text-muted small">
+                    Días con consumo
+                </div>
+
+                <div class="fs-5 fw-semibold">
+
+                    {{ resultado.dias_con_consumo }}
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ====================================== -->
+<!-- ADVERTENCIAS DE INTEGRIDAD             -->
+<!-- ====================================== -->
+
+{% if resultado.paquetes_sin_atribucion %}
+
+<div class="alert alert-warning">
+
+    <strong>
+        Movimientos sin atribución financiera válida.
+    </strong>
+
+    <div class="small mt-2">
+
+        Paquetes afectados:
+        {{ resultado.paquetes_sin_atribucion }}
+
+    </div>
+
+    <div class="small mt-2">
+
+        Se detectaron paquetes de esta Unidad
+        de Venta que no cuentan con un Pago
+        asociado correctamente a su Sector.
+
+        Estos paquetes se excluyen de los
+        indicadores y del detalle operativo.
+
+        Los resultados requieren revisión
+        antes de considerarse definitivos.
+
+    </div>
+
+    <div class="small mt-2">
+
+        La revisión considera los paquetes
+        registrados antes del corte final,
+        incluyendo movimientos anteriores
+        al periodo seleccionado.
+
+    </div>
+
+</div>
+
+{% endif %}
+
+{% if not resultado.historial_completo %}
+
+    <div class="alert alert-warning">
+
+        <strong>
+            Información histórica incompleta.
+        </strong>
+
+        <div class="small mt-2">
+
+            Consumidos sin fecha:
+            {{ resultado.consumidos_sin_fecha }}
+
+            <br>
+
+            Liberados sin fecha:
+            {{ resultado.liberados_sin_fecha }}
+
+        </div>
+
+        <div class="small mt-2">
+
+            Los valores identificados como N/D
+            no pueden determinarse con exactitud.
+
+            El detalle incluye únicamente los
+            movimientos con fecha conocida.
+
+        </div>
+
+    </div>
+
+{% endif %}
+
+{% if resultado.diferencia_reservas or resultado.saldo_negativo_detectado %}
+
+    <div class="alert alert-danger">
+
+        <strong>
+            Se detectaron diferencias en los
+            movimientos de créditos.
+        </strong>
+
+        <div class="small mt-2">
+
+            Diferencia de reservas:
+            {{ resultado.diferencia_reservas }}
+
+        </div>
+
+        {% if resultado.saldo_negativo_detectado %}
+
+            <div class="small">
+
+                Se detectó un saldo negativo
+                de reservas.
+
+            </div>
+
+        {% endif %}
+
+        <div class="small mt-2">
+
+            Los saldos diarios requieren revisión.
+
+        </div>
+
+    </div>
+
+{% endif %}
+
+
+<!-- ====================================== -->
+<!-- DETALLE DIARIO                         -->
+<!-- ====================================== -->
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-header fw-semibold">
+
+        Detalle diario de movimientos
+
+    </div>
+
+    {% if resultado.dias %}
+
+        <div class="table-responsive">
+
+            <table class="table table-sm table-hover
+                          align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+
+                        <th>Fecha</th>
+
+                        <th class="text-end">
+                            Reserva inicial
+                        </th>
+
+                        <th class="text-end">
+                            Nuevas reservas
+                        </th>
+
+                        <th class="text-end">
+                            Consumidos
+                        </th>
+
+                        <th class="text-end">
+                            Liberados
+                        </th>
+
+                        <th class="text-end">
+                            Reserva final
+                        </th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for dia in resultado.dias %}
+
+                        <tr>
+
+                            <td>
+
+                                {{ dia.fecha|date:"d/m/Y" }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ dia.reservados_iniciales|default_if_none:"N/D" }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ dia.nuevas_reservas }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ dia.creditos_consumidos }}
+
+                            </td>
+
+                            <td class="text-end">
+
+                                {{ dia.creditos_liberados }}
+
+                            </td>
+
+                            <td class="text-end fw-semibold">
+
+                                {{ dia.reservados_finales|default_if_none:"N/D" }}
+
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+                <tfoot class="table-light fw-bold">
+
+                    <tr>
+
+                        <td>
+                            Total del periodo
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ resultado.creditos_reservados_iniciales|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ resultado.total_nuevas_reservas }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ resultado.total_creditos|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ resultado.total_liberados|default_if_none:"N/D" }}
+
+                        </td>
+
+                        <td class="text-end">
+
+                            {{ resultado.creditos_reservados_finales|default_if_none:"N/D" }}
+
+                        </td>
+
+                    </tr>
+
+                </tfoot>
+
+            </table>
+
+        </div>
+
+    {% else %}
+
+        <div class="card-body text-center text-muted py-4">
+
+            {% if resultado.paquetes_sin_atribucion %}
+
+                No se encontraron movimientos con
+                atribución financiera válida y fecha
+                conocida dentro del periodo seleccionado.
+
+            {% elif resultado.historial_completo %}
+
+                No se registraron movimientos de
+                créditos durante el periodo seleccionado.
+
+            {% else %}
+
+                No se encontraron movimientos con
+                fecha conocida dentro del periodo.
+
+            {% endif %}
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+
+<!-- ====================================== -->
+<!-- NOTAS DEL REPORTE                      -->
+<!-- ====================================== -->
+
+<div class="text-muted small mb-4">
+
+    <div>
+
+        <strong>Reserva final:</strong>
+
+        reserva inicial + nuevas reservas
+        − consumidos − liberados.
+
+    </div>
+
+    <div>
+
+        <strong>Reservados netos:</strong>
+
+        reservas finales menos reservas iniciales.
+
+    </div>
+
+    <div>
+
+        Se muestran únicamente las fechas
+        con movimientos de créditos.
+
+    </div>
+
+    <div>
+
+        Los créditos pagados y disponibles se
+        administran a nivel Sector.
+
+    </div>
+
+    <div>
+
+        El reporte incluye todos los orígenes
+        de créditos.
+
+    </div>
+
+</div>
+
+{% endblock %}

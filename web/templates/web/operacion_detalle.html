@@ -1,0 +1,529 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de operación | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+
+        <div>
+
+            <h3>Detalle de operación</h3>
+
+            <p class="text-muted mb-0">
+                {{ operacion.codigo_proceso }}
+            </p>
+
+        </div>
+
+        <a href="{% url 'web:historial_operaciones' %}"
+           class="btn btn-outline-secondary">
+            Volver al historial
+        </a>
+
+    </div>
+
+    <div class="alert alert-info">
+        Consulta de supervisión. Esta pantalla no permite
+        modificar la operación ni realizar envíos.
+    </div>
+
+    {% if operacion.estado_operacion == "INCONSISTENTE" %}
+
+        <div class="alert alert-danger">
+
+            <strong>Operación inconsistente.</strong>
+
+            Se detectó una combinación inesperada de paquetes
+            o estados. La operación requiere revisión.
+
+        </div>
+
+    {% endif %}
+
+    <!-- Información general -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header">
+            <strong>Información general</strong>
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-md-3">Código de operación</dt>
+
+                <dd class="col-md-9">
+                    {{ operacion.codigo_proceso }}
+                </dd>
+
+                <dt class="col-md-3">Estado de operación</dt>
+
+                <dd class="col-md-9">
+
+                    {% if operacion.estado_operacion == "ERROR" or operacion.estado_operacion == "INCONSISTENTE" %}
+
+                        <span class="badge bg-danger">
+                            {{ operacion.estado_operacion }}
+                        </span>
+
+                    {% elif operacion.estado_operacion == "LISTO" %}
+
+                        <span class="badge bg-success">
+                            LISTO
+                        </span>
+
+                    {% elif operacion.estado_operacion == "PROCESANDO" %}
+
+                        <span class="badge bg-primary">
+                            PROCESANDO
+                        </span>
+
+                    {% elif operacion.estado_operacion == "RECIBIDO" %}
+
+                        <span class="badge bg-warning text-dark">
+                            RECIBIDO
+                        </span>
+
+                    {% else %}
+
+                        <span class="badge bg-secondary">
+                            {{ operacion.estado_operacion }}
+                        </span>
+
+                    {% endif %}
+
+                </dd>
+
+                {% if unidad_venta %}
+
+                    <dt class="col-md-3">Estado</dt>
+
+                    <dd class="col-md-9">
+                        {{ unidad_venta.sector.ciudad.estado.nombre }}
+                    </dd>
+
+                    <dt class="col-md-3">Ciudad</dt>
+
+                    <dd class="col-md-9">
+                        {{ unidad_venta.sector.ciudad.nombre }}
+                    </dd>
+
+                    <dt class="col-md-3">Sector</dt>
+
+                    <dd class="col-md-9">
+
+                        <a href="{% url 'web:sector_detalle' unidad_venta.sector_id %}">
+                            {{ unidad_venta.sector.nombre }}
+                        </a>
+
+                    </dd>
+
+                    <dt class="col-md-3">Unidad de Venta</dt>
+
+                    <dd class="col-md-9">
+
+                        <a href="{% url 'web:unidad_venta_detalle' unidad_venta.pk %}">
+                            {{ unidad_venta.nombre }}
+                        </a>
+
+                    </dd>
+
+                {% else %}
+
+                    <dt class="col-md-3">Unidad de Venta</dt>
+
+                    <dd class="col-md-9 text-danger">
+                        No se pudo identificar una única Unidad de Venta.
+                    </dd>
+
+                {% endif %}
+
+                <dt class="col-md-3">Fecha de recepción</dt>
+
+                <dd class="col-md-9">
+                    {{ operacion.fecha_creacion|date:"d/m/Y H:i" }}
+                </dd>
+
+                <dt class="col-md-3">Fecha de cierre</dt>
+
+                <dd class="col-md-9">
+                    {{ operacion.fecha_cierre|date:"d/m/Y H:i"|default:"Sin cierre registrado" }}
+                </dd>
+
+                <dt class="col-md-3">Total de paquetes</dt>
+
+                <dd class="col-md-9">
+                    {{ operacion.total_paquetes }}
+                </dd>
+
+            </dl>
+
+        </div>
+
+    </div>
+
+    <!-- Control de créditos -->
+
+    <h5 class="mb-3">Control de créditos</h5>
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-6 col-md">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body text-center">
+
+                    <div class="text-muted small">Asignados</div>
+
+                    <h3 class="mb-0">
+                        {{ resumen_creditos.asignados }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-6 col-md">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body text-center">
+
+                    <div class="text-muted small">Nuevos</div>
+
+                    <h3 class="mb-0">
+                        {{ resumen_creditos.nuevos }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-6 col-md">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body text-center">
+
+                    <div class="text-muted small">Reservados</div>
+
+                    <h3 class="text-warning mb-0">
+                        {{ resumen_creditos.reservados }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-6 col-md">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body text-center">
+
+                    <div class="text-muted small">Consumidos</div>
+
+                    <h3 class="text-success mb-0">
+                        {{ resumen_creditos.consumidos }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="col-6 col-md">
+
+            <div class="card shadow-sm h-100">
+
+                <div class="card-body text-center">
+
+                    <div class="text-muted small">Liberados</div>
+
+                    <h3 class="text-primary mb-0">
+                        {{ resumen_creditos.liberados }}
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Paquetes -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header">
+            <strong>Paquetes de la operación</strong>
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover align-middle mb-0">
+
+                <thead class="table-light">
+
+                    <tr>
+                        <th>Paquete</th>
+                        <th>Unidad de Venta</th>
+                        <th>Pago asociado</th>
+                        <th>Estado del paquete</th>
+                        <th>Estado del crédito</th>
+                        <th>Fecha de cierre</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for paquete in paquetes %}
+
+                        <tr>
+
+                            <td>
+                                {{ paquete.numero_paquete }}
+                            </td>
+
+                            <td>
+                                {{ paquete.unidad_venta.nombre }}
+                            </td>
+
+                            <td>
+
+                                {% if paquete.pago_id %}
+
+                                    <a href="{% url 'web:pago_detalle' paquete.pago_id %}">
+                                        {{ paquete.pago.codigo_pago }}
+                                    </a>
+
+                                {% else %}
+
+                                    <span class="text-muted">
+                                        Sin pago asociado
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+                            <td>
+                                {{ paquete.get_estado_display }}
+                            </td>
+
+                            <td>
+
+                                {% if paquete.estado_credito == "CONSUMIDO" %}
+
+                                    <span class="badge bg-success">
+                                        Consumido
+                                    </span>
+
+                                {% elif paquete.estado_credito == "RESERVADO" %}
+
+                                    <span class="badge bg-warning text-dark">
+                                        Reservado
+                                    </span>
+
+                                {% elif paquete.estado_credito == "LIBERADO" %}
+
+                                    <span class="badge bg-primary">
+                                        Liberado
+                                    </span>
+
+                                {% else %}
+
+                                    <span class="badge bg-secondary">
+                                        {{ paquete.get_estado_credito_display }}
+                                    </span>
+
+                                {% endif %}
+
+                            </td>
+
+                            <td>
+                                {{ paquete.fecha_cierre|date:"d/m/Y H:i"|default:"—" }}
+                            </td>
+
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+    <!-- Resumen de imágenes -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-header">
+            <strong>Resumen de fotografías</strong>
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row mb-0">
+
+                <dt class="col-md-4">Imágenes generables</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.generables }}</dd>
+
+                <dt class="col-md-4">Imágenes registradas</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.registradas }}</dd>
+
+                <dt class="col-md-4">Imágenes generadas</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.generadas }}</dd>
+
+                <dt class="col-md-4">Imágenes seleccionadas</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.seleccionadas }}</dd>
+
+                <dt class="col-md-4">Imágenes enviadas</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.enviadas }}</dd>
+
+                <dt class="col-md-4">Imágenes con error</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.errores }}</dd>
+
+                <dt class="col-md-4">Imágenes con ruta de archivo</dt>
+                <dd class="col-md-8">{{ resumen_imagenes.archivos_disponibles }}</dd>
+
+            </dl>
+
+        </div>
+
+    </div>
+
+    <!-- Fotografías -->
+
+    <h5 class="mb-3">Fotografías de la operación</h5>
+
+    <div class="row g-4 mb-4">
+
+        {% for imagen in imagenes %}
+
+            <div class="col-md-6 col-lg-4">
+
+                <div class="card shadow-sm h-100">
+
+                    {% if imagen.imagen_procesada %}
+
+                        <img src="{{ imagen.imagen_procesada.url }}"
+                             class="card-img-top"
+                             alt="Imagen {{ imagen.codigo_imagen }}"
+                             loading="lazy"
+                             style="height: 280px; object-fit: contain;">
+
+                    {% else %}
+
+                        <div class="bg-light text-muted text-center
+                                    d-flex align-items-center justify-content-center"
+                             style="height: 280px;">
+
+                            Archivo no disponible
+
+                        </div>
+
+                    {% endif %}
+
+                    <div class="card-body">
+
+                        <h6 class="card-title">
+                            Imagen {{ forloop.counter }}
+                        </h6>
+
+                        <p class="small text-muted mb-2">
+                            {{ imagen.codigo_imagen }}
+                        </p>
+
+                        <p class="small mb-2">
+                            Paquete: {{ imagen.paquete.numero_paquete }}
+                        </p>
+
+                        <p class="small mb-2">
+                            Fondo: {{ imagen.fondo.codigo_fondo }}
+                        </p>
+
+                        <p class="small mb-2">
+                            Estado: {{ imagen.get_estado_proceso_display }}
+                        </p>
+
+                        {% if imagen.seleccionada %}
+
+                            <span class="badge bg-success">
+                                Seleccionada
+                            </span>
+
+                        {% else %}
+
+                            <span class="badge bg-secondary">
+                                No seleccionada
+                            </span>
+
+                        {% endif %}
+
+                        {% if imagen.imagen_procesada %}
+
+                            <div class="mt-3">
+
+                                <a href="{{ imagen.imagen_procesada.url }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="btn btn-outline-primary btn-sm">
+                                    Ver imagen completa
+                                </a>
+
+                            </div>
+
+                        {% endif %}
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        {% empty %}
+
+            <div class="col-12">
+
+                <div class="alert alert-secondary">
+                    No existen registros de fotografías
+                    para esta operación.
+                </div>
+
+            </div>
+
+        {% endfor %}
+
+    </div>
+
+    <div class="mb-4">
+
+        <a href="{% url 'web:historial_operaciones' %}"
+           class="btn btn-outline-secondary">
+            Volver al historial
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

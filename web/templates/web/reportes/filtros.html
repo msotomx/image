@@ -1,0 +1,334 @@
+<div class="card shadow-sm mb-4">
+
+    <div class="card-body">
+
+        <form method="get" id="form-filtros-reporte">
+
+            {% if formulario.non_field_errors %}
+                <div class="alert alert-danger">
+                    {{ formulario.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="row g-3">
+
+                {% for campo in formulario %}
+
+                    <div
+                        class="col-12 col-md-6 col-lg-3"
+                        id="contenedor-{{ campo.name }}"
+                    >
+
+                        <label
+                            class="form-label"
+                            for="{{ campo.id_for_label }}"
+                        >
+                            {{ campo.label }}
+                        </label>
+
+                        {{ campo }}
+
+                        {% for error in campo.errors %}
+                            <div class="text-danger small">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+            <div class="d-flex gap-2 mt-3">
+
+                <button
+                    type="submit"
+                    class="btn btn-primary"
+                >
+                    Consultar
+                </button>
+
+                <a
+                    href="{{ request.path }}"
+                    class="btn btn-outline-secondary"
+                >
+                    Limpiar filtros
+                </a>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</div>
+
+{{ formulario.relaciones_geograficas|json_script:"relaciones-geograficas-reportes" }}
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    // ==========================================
+    // FILTROS DE PERIODO
+    // ==========================================
+
+    const periodo = document.getElementById("id_periodo");
+
+    const nombresFechas = [
+        "fecha_desde",
+        "fecha_hasta"
+    ];
+
+    function actualizarFechas() {
+
+        if (!periodo) {
+            return;
+        }
+
+        const personalizado = (
+            periodo.value === "PERSONALIZADO"
+        );
+
+        nombresFechas.forEach(function (nombre) {
+
+            const contenedor = document.getElementById(
+                "contenedor-" + nombre
+            );
+
+            const campo = document.getElementById(
+                "id_" + nombre
+            );
+
+            if (contenedor && campo) {
+
+                contenedor.classList.toggle(
+                    "d-none",
+                    !personalizado
+                );
+
+                campo.disabled = !personalizado;
+
+                campo.required = personalizado;
+
+            }
+
+        });
+
+    }
+
+    if (periodo) {
+
+        periodo.addEventListener(
+            "change",
+            actualizarFechas
+        );
+
+        actualizarFechas();
+
+    }
+
+    // ==========================================
+    // FILTROS GEOGRAFICOS DEPENDIENTES
+    // ==========================================
+
+    const ciudad = document.getElementById("id_ciudad");
+
+    const sector = document.getElementById("id_sector");
+
+    const unidad = document.getElementById(
+        "id_unidad_venta"
+    );
+
+    const datosGeograficos = document.getElementById(
+        "relaciones-geograficas-reportes"
+    );
+
+    if (!ciudad || !sector || !datosGeograficos) {
+        return;
+    }
+
+    const relaciones = JSON.parse(
+        datosGeograficos.textContent
+    );
+
+    // Conservar las opciones originales autorizadas.
+
+    const opcionesSectores = Array.from(
+        sector.options
+    ).map(function (opcion) {
+        return opcion.cloneNode(true);
+    });
+
+    const opcionesUnidades = unidad
+        ? Array.from(unidad.options).map(function (opcion) {
+            return opcion.cloneNode(true);
+        })
+        : [];
+
+    // ==========================================
+    // RECONSTRUIR SELECTOR
+    // ==========================================
+
+    function actualizarOpciones(
+        selector,
+        opcionesOriginales,
+        esCompatible,
+        conservarSeleccionInvalida
+    ) {
+
+        if (!selector || selector.disabled) {
+            return;
+        }
+
+        const valorAnterior = selector.value;
+
+        selector.replaceChildren();
+
+        opcionesOriginales.forEach(function (opcion) {
+
+            if (
+                opcion.value === "" ||
+                esCompatible(opcion.value) ||
+                (
+                    conservarSeleccionInvalida &&
+                    opcion.value === valorAnterior
+                )
+            ) {
+
+                selector.appendChild(
+                    opcion.cloneNode(true)
+                );
+
+            }
+
+        });
+
+        const existeValorAnterior = Array.from(
+            selector.options
+        ).some(function (opcion) {
+
+            return opcion.value === valorAnterior;
+
+        });
+
+        selector.value = existeValorAnterior
+            ? valorAnterior
+            : "";
+
+    }
+
+    // ==========================================
+    // CIUDAD -> SECTOR
+    // ==========================================
+
+    function actualizarSectores(
+        conservarSeleccionInvalida = false
+    ) {
+
+        const ciudadId = ciudad.value;
+
+        actualizarOpciones(
+
+            sector,
+
+            opcionesSectores,
+
+            function (sectorId) {
+
+                return (
+                    ciudadId === "" ||
+                    relaciones.sectores[sectorId] === ciudadId
+                );
+
+            },
+
+            conservarSeleccionInvalida
+
+        );
+
+    }
+
+    // ==========================================
+    // CIUDAD / SECTOR -> UNIDAD DE VENTA
+    // ==========================================
+
+    function actualizarUnidades(
+        conservarSeleccionInvalida = false
+    ) {
+
+        if (!unidad) {
+            return;
+        }
+
+        const ciudadId = ciudad.value;
+
+        const sectorId = sector.value;
+
+        actualizarOpciones(
+
+            unidad,
+
+            opcionesUnidades,
+
+            function (unidadId) {
+
+                const relacion = relaciones.unidades[unidadId];
+
+                if (!relacion) {
+                    return false;
+                }
+
+                const ciudadCompatible = (
+                    ciudadId === "" ||
+                    relacion.ciudad_id === ciudadId
+                );
+
+                const sectorCompatible = (
+                    sectorId === "" ||
+                    relacion.sector_id === sectorId
+                );
+
+                return (
+                    ciudadCompatible &&
+                    sectorCompatible
+                );
+
+            },
+
+            conservarSeleccionInvalida
+
+        );
+
+    }
+
+    // ==========================================
+    // EVENTOS
+    // ==========================================
+
+    ciudad.addEventListener("change", function () {
+
+        actualizarSectores();
+
+        actualizarUnidades();
+
+    });
+
+    sector.addEventListener("change", function () {
+
+        actualizarUnidades();
+
+    });
+
+    // ==========================================
+    // INICIALIZACION
+    // ==========================================
+
+    actualizarSectores(true);
+
+    actualizarUnidades(true);
+
+});
+
+</script>

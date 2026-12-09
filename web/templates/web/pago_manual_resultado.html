@@ -1,0 +1,143 @@
+{% extends "web/base.html" %}
+
+{% block title %}Pago registrado | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-9 col-lg-7">
+
+            <div class="card shadow-sm">
+
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">
+                        Pago registrado correctamente
+                    </h5>
+                </div>
+
+                <div class="card-body p-4">
+
+                    <div class="alert alert-success">
+                        Los créditos adquiridos ya están
+                        disponibles para las Unidades de Venta
+                        del Sector.
+                    </div>
+
+                    <p class="text-muted mb-1">
+                        Código del pago
+                    </p>
+
+                    <p class="fw-bold text-break">
+                        {{ pago.codigo_pago }}
+                    </p>
+
+                    <hr>
+
+                    <dl class="row">
+
+                        <dt class="col-sm-5">Ciudad</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.sector.ciudad }}
+                        </dd>
+
+                        <dt class="col-sm-5">Sector</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.sector.nombre }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha del pago</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.fecha_pago|date:"d/m/Y" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Forma de pago</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.get_forma_pago_display }}
+                        </dd>
+
+                        <dt class="col-sm-5">Referencia</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ pago.referencia_pago|default:"Sin referencia" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Importe recibido</dt>
+                        <dd class="col-sm-7 fw-bold">
+                            ${{ pago.importe_pagado|floatformat:2 }} MXN
+                        </dd>
+
+                        <dt class="col-sm-5">Precio por crédito</dt>
+                        <dd class="col-sm-7">
+                            ${{ pago.precio_unitario|floatformat:2 }}
+                        </dd>
+
+                        <dt class="col-sm-5">Registrado por</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.registrado_por.username }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha de registro</dt>
+                        <dd class="col-sm-7">
+                            {{ pago.fecha_registro|date:"d/m/Y H:i" }}
+                        </dd>
+
+                    </dl>
+
+                    <div class="row g-3 mb-4">
+
+                        <div class="col-sm-6">
+                            <div class="card bg-light h-100">
+                                <div class="card-body text-center">
+
+                                    <div class="text-muted">
+                                        Créditos adquiridos
+                                    </div>
+
+                                    <div class="display-5 fw-bold text-primary">
+                                        {{ pago.paquetes_pagados }}
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-sm-6">
+                            <div class="card bg-light h-100">
+                                <div class="card-body text-center">
+
+                                    <div class="text-muted">
+                                        Saldo disponible del Sector
+                                    </div>
+
+                                    <div class="display-5 fw-bold text-success">
+                                        {{ saldo_disponible }}
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div class="d-flex justify-content-between gap-2">
+
+                        <a href="{% url 'web:inicio' %}"
+                           class="btn btn-outline-secondary">
+                            Ir al inicio
+                        </a>
+
+                        <a href="{% url 'web:pago_manual_captura' %}"
+                           class="btn btn-primary">
+                            Registrar otro pago
+                        </a>
+
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{% endblock %}

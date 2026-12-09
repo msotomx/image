@@ -1,0 +1,564 @@
+{% extends "web/base.html" %}
+
+{% block title %}Detalle de entrega WhatsApp | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-4">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+
+        <h3>Detalle de entrega WhatsApp #{{ intento.pk }}</h3>
+
+        <a href="{% url 'web:entregas_whatsapp_lista' %}"
+           class="btn btn-outline-secondary">
+            Volver a entregas
+        </a>
+
+    </div>
+
+    {% if operacion_inconsistente %}
+        <div class="alert alert-danger">
+            Se detectaron inconsistencias entre los paquetes,
+            las fotografías y la operación asociada.
+        </div>
+    {% endif %}
+
+    {% if not intento.tiene_operacion %}
+        <div class="alert alert-warning">
+            No se encontraron paquetes asociados a esta operación.
+        </div>
+    {% endif %}
+
+    <!-- INFORMACIÓN GENERAL -->
+
+    <div class="row g-3 mb-4">
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+
+                <div class="card-header fw-bold">
+                    Información del intento
+                </div>
+
+                <div class="card-body">
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-5">Código de operación</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ intento.codigo_proceso }}
+                        </dd>
+
+                        <dt class="col-sm-5">Destinatario</dt>
+                        <dd class="col-sm-7">
+                            {{ intento.destinatario }}
+                        </dd>
+
+                        <dt class="col-sm-5">Estado</dt>
+                        <dd class="col-sm-7">
+                            {{ intento.get_estado_display }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha de creación</dt>
+                        <dd class="col-sm-7">
+                            {{ intento.fecha_creacion|date:"d/m/Y H:i:s" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Inicio del envío</dt>
+                        <dd class="col-sm-7">
+                            {{ intento.fecha_inicio_envio|date:"d/m/Y H:i:s"|default:"—" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha de envío</dt>
+                        <dd class="col-sm-7">
+                            {{ intento.fecha_envio|date:"d/m/Y H:i:s"|default:"—" }}
+                        </dd>
+
+                    </dl>
+
+                    {% if intento.mensaje_error %}
+                        <div class="alert alert-danger mt-3 mb-0">
+
+                            <strong>Error registrado:</strong>
+
+                            <div class="text-break">
+                                {{ intento.mensaje_error|linebreaksbr }}
+                            </div>
+
+                        </div>
+                    {% endif %}
+
+                </div>
+            </div>
+        </div>
+
+        <!-- INFORMACIÓN COMERCIAL -->
+
+        <div class="col-lg-6">
+            <div class="card h-100">
+
+                <div class="card-header fw-bold">
+                    Información comercial
+                </div>
+
+                <div class="card-body">
+
+                    {% if unidad_venta and not operacion_inconsistente %}
+
+                        <dl class="row">
+
+                            <dt class="col-sm-5">Estado</dt>
+                            <dd class="col-sm-7">
+                                {{ unidad_venta.sector.ciudad.estado.nombre }}
+                            </dd>
+
+                            <dt class="col-sm-5">Ciudad</dt>
+                            <dd class="col-sm-7">
+                                {{ unidad_venta.sector.ciudad.nombre }}
+                            </dd>
+
+                            <dt class="col-sm-5">Sector</dt>
+                            <dd class="col-sm-7">
+
+                                <a href="{% url 'web:sector_detalle' unidad_venta.sector_id %}">
+                                    {{ unidad_venta.sector.nombre }}
+                                </a>
+
+                            </dd>
+
+                            <dt class="col-sm-5">Unidad de Venta</dt>
+                            <dd class="col-sm-7">
+
+                                <a href="{% url 'web:unidad_venta_detalle' unidad_venta.pk %}">
+                                    {{ unidad_venta.nombre }}
+                                </a>
+
+                            </dd>
+
+                        </dl>
+
+                    {% else %}
+
+                        <p class="text-muted">
+                            No existe una Unidad de Venta identificable
+                            de manera inequívoca.
+                        </p>
+
+                    {% endif %}
+
+                    {% if intento.tiene_operacion %}
+
+                        <a href="{% url 'web:operacion_detalle' intento.codigo_proceso %}"
+                           class="btn btn-outline-primary">
+                            Consultar operación
+                        </a>
+
+                    {% endif %}
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- RESUMEN DE FOTOGRAFÍAS -->
+
+    <h5 class="mb-3">Resumen de fotografías</h5>
+
+    <div class="row g-2 mb-3">
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Total</div>
+                    <h4>{{ intento.total_imagenes }}</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Pendientes</div>
+                    <h4>{{ intento.imagenes_pendientes }}</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Enviando</div>
+                    <h4>{{ intento.imagenes_enviando }}</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Aceptadas</div>
+                    <h4>{{ intento.imagenes_aceptadas }}</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Enviadas</div>
+                    <h4>{{ intento.imagenes_enviadas }}</h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Entregadas</div>
+                    <h4 class="text-success">
+                        {{ intento.imagenes_entregadas }}
+                    </h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Leídas</div>
+                    <h4 class="text-success">
+                        {{ intento.imagenes_leidas }}
+                    </h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Errores</div>
+                    <h4 class="text-danger">
+                        {{ intento.imagenes_error }}
+                    </h4>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-6 col-md-4 col-xl">
+            <div class="card text-center h-100">
+                <div class="card-body">
+                    <div class="small text-muted">Inciertas</div>
+                    <h4 class="text-warning">
+                        {{ intento.imagenes_inciertas }}
+                    </h4>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <p class="small text-muted mb-4">
+        Los contadores representan el estado actual de cada fotografía.
+        Una fotografía leída no se contabiliza nuevamente como entregada.
+    </p>
+
+    <!-- SEGUIMIENTO INDIVIDUAL -->
+
+    <h5>Seguimiento individual de fotografías</h5>
+
+    {% for entrega in imagenes %}
+
+        <div class="card mb-3">
+
+            <div class="card-header d-flex flex-wrap justify-content-between">
+
+                <strong>{{ entrega.imagen.codigo_imagen }}</strong>
+
+                {% if entrega.estado == "ERROR" %}
+                    <span class="badge bg-danger">
+                        {{ entrega.get_estado_display }}
+                    </span>
+
+                {% elif entrega.estado == "INCIERTA" %}
+                    <span class="badge bg-warning text-dark">
+                        {{ entrega.get_estado_display }}
+                    </span>
+
+                {% elif entrega.estado == "ENTREGADA" or entrega.estado == "LEIDA" %}
+                    <span class="badge bg-success">
+                        {{ entrega.get_estado_display }}
+                    </span>
+
+                {% else %}
+                    <span class="badge bg-secondary">
+                        {{ entrega.get_estado_display }}
+                    </span>
+                {% endif %}
+
+            </div>
+
+            <div class="card-body">
+
+                <dl class="row">
+
+                    <dt class="col-md-3">Identificador Meta</dt>
+                    <dd class="col-md-9 text-break">
+                        {{ entrega.meta_message_id|default:"Sin identificador" }}
+                    </dd>
+
+                    <dt class="col-md-3">Fecha de creación</dt>
+                    <dd class="col-md-9">
+                        {{ entrega.fecha_creacion|date:"d/m/Y H:i:s" }}
+                    </dd>
+
+                    <dt class="col-md-3">Inicio de envío</dt>
+                    <dd class="col-md-9">
+                        {{ entrega.fecha_inicio_envio|date:"d/m/Y H:i:s"|default:"—" }}
+                    </dd>
+
+                    <dt class="col-md-3">Aceptación por Meta</dt>
+                    <dd class="col-md-9">
+                        {{ entrega.fecha_aceptacion|date:"d/m/Y H:i:s"|default:"—" }}
+                    </dd>
+
+                    <dt class="col-md-3">Fecha de entrega</dt>
+                    <dd class="col-md-9">
+                        {{ entrega.fecha_entrega|date:"d/m/Y H:i:s"|default:"—" }}
+                    </dd>
+
+                    <dt class="col-md-3">Fecha de lectura</dt>
+                    <dd class="col-md-9">
+                        {{ entrega.fecha_lectura|date:"d/m/Y H:i:s"|default:"—" }}
+                    </dd>
+
+                </dl>
+
+                {% if entrega.mensaje_error %}
+
+                    <div class="alert alert-danger">
+
+                        <strong>Error de la fotografía:</strong>
+
+                        <div class="text-break">
+                            {{ entrega.mensaje_error|linebreaksbr }}
+                        </div>
+
+                    </div>
+
+                {% endif %}
+
+                <!-- EVENTOS ASOCIADOS -->
+
+                <h6>Eventos recibidos de WhatsApp</h6>
+
+                <div class="table-responsive">
+
+                    <table class="table table-sm align-middle mb-0">
+
+                        <thead class="table-light">
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Estado Meta</th>
+                                <th>Procesamiento</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            {% for evento in entrega.eventos_whatsapp %}
+
+                                <tr>
+
+                                    <td>
+                                        {{ evento.fecha_recepcion|date:"d/m/Y H:i:s" }}
+                                    </td>
+
+                                    <td>
+                                        {{ evento.estado_mensaje|default:"—" }}
+                                    </td>
+
+                                    <td>
+                                        {{ evento.get_estado_procesamiento_display }}
+                                    </td>
+
+                                    <td>
+
+                                        <a href="{% url 'web:evento_whatsapp_detalle' evento.pk %}"
+                                           class="btn btn-sm btn-outline-primary">
+                                            Ver evento
+                                        </a>
+
+                                    </td>
+
+                                </tr>
+
+                            {% empty %}
+
+                                <tr>
+                                    <td colspan="4" class="text-muted">
+                                        No existen eventos asociados.
+                                    </td>
+                                </tr>
+
+                            {% endfor %}
+
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    {% empty %}
+
+        <div class="alert alert-secondary">
+            No existen fotografías registradas para este intento.
+        </div>
+
+    {% endfor %}
+
+    <!-- AUDITORÍA ADMINISTRATIVA -->
+
+    <div class="card mb-4">
+
+        <div class="card-header fw-bold">
+            Auditoría administrativa
+        </div>
+
+        <div class="card-body">
+
+            <dl class="row">
+
+                <dt class="col-md-3">Autorizado por</dt>
+                <dd class="col-md-9">
+                    {{ intento.autorizado_por.username|default:"—" }}
+                </dd>
+
+                <dt class="col-md-3">Fecha de autorización</dt>
+                <dd class="col-md-9">
+                    {{ intento.fecha_autorizacion|date:"d/m/Y H:i:s"|default:"—" }}
+                </dd>
+
+                <dt class="col-md-3">Motivo de autorización</dt>
+                <dd class="col-md-9 text-break">
+                    {{ intento.motivo_autorizacion|default:"—"|linebreaksbr }}
+                </dd>
+
+                <dt class="col-md-3">Revisado por</dt>
+                <dd class="col-md-9">
+                    {{ intento.revisado_por.username|default:"—" }}
+                </dd>
+
+                <dt class="col-md-3">Fecha de revisión</dt>
+                <dd class="col-md-9">
+                    {{ intento.fecha_revision|date:"d/m/Y H:i:s"|default:"—" }}
+                </dd>
+
+                <dt class="col-md-3">Resultado</dt>
+                <dd class="col-md-9">
+                    {{ intento.get_resultado_revision_display|default:"—" }}
+                </dd>
+
+                <dt class="col-md-3">Observaciones</dt>
+                <dd class="col-md-9 text-break">
+                    {{ intento.observaciones_revision|default:"—"|linebreaksbr }}
+                </dd>
+
+            </dl>
+
+            {% if puede_revisar %}
+
+                <a href="{% url 'web:detalle_intento_entrega' intento.pk %}"
+                   class="btn btn-outline-warning">
+                    Registrar revisión administrativa
+                </a>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    <!-- HISTORIAL DE INTENTOS -->
+
+    <h5>Historial de intentos WhatsApp de la operación</h5>
+
+    <div class="table-responsive mb-4">
+
+        <table class="table table-striped align-middle">
+
+            <thead class="table-light">
+
+                <tr>
+                    <th>Intento</th>
+                    <th>Fecha</th>
+                    <th>Destinatario</th>
+                    <th>Estado</th>
+                    <th>Fotografías</th>
+                    <th></th>
+                </tr>
+
+            </thead>
+
+            <tbody>
+
+                {% for registro in historial_intentos %}
+
+                    <tr>
+
+                        <td>#{{ registro.pk }}</td>
+
+                        <td>
+                            {{ registro.fecha_creacion|date:"d/m/Y H:i:s" }}
+                        </td>
+
+                        <td>{{ registro.destinatario }}</td>
+
+                        <td>{{ registro.get_estado_display }}</td>
+
+                        <td>{{ registro.total_imagenes }}</td>
+
+                        <td>
+
+                            {% if registro.pk == intento.pk %}
+
+                                <span class="badge bg-secondary">
+                                    Actual
+                                </span>
+
+                            {% else %}
+
+                                <a href="{% url 'web:entrega_whatsapp_detalle' registro.pk %}"
+                                   class="btn btn-sm btn-outline-primary">
+                                    Ver detalle
+                                </a>
+
+                            {% endif %}
+
+                        </td>
+
+                    </tr>
+
+                {% empty %}
+
+                    <tr>
+                        <td colspan="6" class="text-muted text-center">
+                            No existen intentos registrados.
+                        </td>
+                    </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+{% endblock %}

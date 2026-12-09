@@ -1,22 +1,39 @@
 from datetime import timedelta
-from django.conf import settings
-from django.core.management.base import BaseCommand
-from django.utils import timezone
-from django.db.models import Q
 
-from web.models import PaqueteImagen
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError
+from django.utils import timezone
+
 from web.services.creditos import cancelar_operacion
-from web.services.limpieza import eliminar_archivos_operacion
+
+from web.services.incidencias import (
+    cancelar_incidencia_vencida,
+    IncidenciaNoElegible,
+)
+
+from web.services.limpieza import (
+    eliminar_archivos_operacion,
+    identificar_operaciones_vencidas,
+    identificar_incidencias_vencidas,
+    identificar_operaciones_para_limpieza,
+)
 
 
 class Command(BaseCommand):
-    help = "Cancela operaciones vencidas y elimina fotografías después de 12 horas."
+    help = (
+        "Cancela operaciones e incidencias vencidas "
+        "y elimina fotografías según el periodo "
+        "de conservación configurado."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--dry-run",
             action="store_true",
-            help="Simula la limpieza sin cancelar operaciones ni eliminar archivos.",
+            help=(
+                "Simula la limpieza sin cancelar "
+                "operaciones ni eliminar archivos."
+            ),
         )
 
     def handle(self, *args, **options):
@@ -25,114 +42,252 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write(
                 self.style.WARNING(
-                    "MODO SIMULACIÓN: no se modificarán créditos ni archivos."
+                    "MODO SIMULACIÓN: no se modificarán "
+                    "registros, créditos ni archivos."
                 )
             )
-        
+
         limite = timezone.now() - timedelta(
             hours=settings.HORAS_CONSERVACION_IMAGENES
         )
 
-        # 1. Cancelar operaciones LISTO vencidas.
-        operaciones_pendientes = list(
-            PaqueteImagen.objects.filter(
-                estado=PaqueteImagen.EstadoPaquete.LISTO,
-                estado_credito=PaqueteImagen.EstadoCredito.RESERVADO,
-                fecha_fin_proceso__lte=limite,
-            )
-            .values_list("codigo_proceso", flat=True)
-            .distinct()
-        )
-
         canceladas = 0
+        operaciones_omitidas = 0
+        incidencias_canceladas = 0
+        incidencias_omitidas = 0
+        operaciones_limpiadas = 0
+        limpiezas_omitidas = 0
+        archivos_eliminados = 0
         errores = 0
 
+        # 1. Identificar operaciones LISTO vencidas.
+        operaciones_pendientes = (
+            identificar_operaciones_vencidas(
+                limite,
+            )
+        )
+
+        # 2. Identificar incidencias ERROR vencidas.
+        incidencias_pendientes = (
+            identificar_incidencias_vencidas(
+                limite,
+            )
+        )
+
+        # 3. Cancelar operaciones LISTO vencidas.
         for codigo_proceso in operaciones_pendientes:
             if dry_run:
                 self.stdout.write(
-                    f"[SIMULACIÓN] Se cancelaría: {codigo_proceso}"
+                    "[SIMULACIÓN] Se cancelaría: "
+                    f"{codigo_proceso}"
                 )
                 continue
 
             try:
-                cancelar_operacion(codigo_proceso)
-                canceladas += 1
-                self.stdout.write(
-                    f"Operación cancelada: {codigo_proceso}"
+                cancelacion_realizada = cancelar_operacion(
+                    codigo_proceso,
+                    validar_vencimiento=True,
                 )
+
+                if cancelacion_realizada:
+                    canceladas += 1
+
+                    self.stdout.write(
+                        f"Operación cancelada: {codigo_proceso}"
+                    )
+
+                else:
+                    operaciones_omitidas += 1
+
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f"Operación omitida "
+                            f"{codigo_proceso}: "
+                            "ya estaba cancelada."
+                        )
+                    )
+
             except Exception as exc:
                 errores += 1
+
                 self.stderr.write(
                     self.style.ERROR(
-                        f"Error al cancelar {codigo_proceso}: {exc}"
+                        f"Error al cancelar "
+                        f"{codigo_proceso}: {exc}"
                     )
                 )
 
-        # 2. Limpiar archivos de operaciones vencidas.
-        operaciones_limpieza = list(
-            PaqueteImagen.objects.filter(
-                estado__in=[
-                    PaqueteImagen.EstadoPaquete.CANCELADO,
-                    PaqueteImagen.EstadoPaquete.CERRADO,
-                ],
-                fecha_fin_proceso__lte=limite,
+        # 4. Cancelar incidencias ERROR vencidas.
+        for codigo_proceso in incidencias_pendientes:
+            if dry_run:
+                self.stdout.write(
+                    "[SIMULACIÓN] Se cancelaría "
+                    "automáticamente la incidencia: "
+                    f"{codigo_proceso}"
+                )
+                continue
+
+            try:
+                cancelacion_realizada = (
+                    cancelar_incidencia_vencida(
+                        codigo_proceso,
+                    )
+                )
+
+                if cancelacion_realizada:
+                    incidencias_canceladas += 1
+
+                    self.stdout.write(
+                        "Incidencia cancelada automáticamente: "
+                        f"{codigo_proceso}"
+                    )
+
+                else:
+                    incidencias_omitidas += 1
+
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f"Incidencia omitida "
+                            f"{codigo_proceso}: "
+                            "ya estaba cancelada."
+                        )
+                    )
+
+            except IncidenciaNoElegible as exc:
+                incidencias_omitidas += 1
+
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Incidencia omitida "
+                        f"{codigo_proceso}: {exc}"
+                    )
+                )
+
+            except Exception as exc:
+                errores += 1
+
+                self.stderr.write(
+                    self.style.ERROR(
+                        f"Error al cancelar incidencia "
+                        f"{codigo_proceso}: {exc}"
+                    )
+                )
+
+        # 5. Identificar operaciones elegibles
+        # para limpieza después de las cancelaciones.
+        operaciones_limpieza = (
+            identificar_operaciones_para_limpieza(
+                limite,
             )
-            .filter(
-                Q(imagen_original__isnull=False)
-                & ~Q(imagen_original="")
-                | (
-                    Q(imagenes__imagen_procesada__isnull=False)
-                    & ~Q(imagenes__imagen_procesada="")
+        )
+
+        operaciones_limpieza_simulada = []
+
+        if dry_run:
+            operaciones_limpieza_simulada = (
+                identificar_operaciones_para_limpieza(
+                    limite,
+                    simular_cancelacion=True,
                 )
             )
-            .order_by("codigo_proceso")
-            .values_list("codigo_proceso", flat=True)
-            .distinct()
-        )
-        
-        operaciones_limpiadas = 0
-        archivos_eliminados = 0
 
+            for codigo_proceso in operaciones_limpieza_simulada:
+                self.stdout.write(
+                    "[SIMULACIÓN] Se revisarían archivos "
+                    f"después de cancelar: {codigo_proceso}"
+                )
+
+        # 6. Eliminar archivos físicos.
         for codigo_proceso in operaciones_limpieza:
             if dry_run:
                 self.stdout.write(
-                    f"[SIMULACIÓN] Se revisarían archivos de: {codigo_proceso}"
+                    "[SIMULACIÓN] Se revisarían archivos de: "
+                    f"{codigo_proceso}"
                 )
                 continue
 
             try:
-                cantidad = eliminar_archivos_operacion(codigo_proceso)
-                archivos_eliminados += cantidad
-                operaciones_limpiadas += 1
-
-                self.stdout.write(
-                    f"Archivos eliminados de {codigo_proceso}: {cantidad}"
+                resultado = eliminar_archivos_operacion(
+                    codigo_proceso,
+                    resultado_detallado=True,
                 )
+
+                archivos_eliminados += (
+                    resultado.archivos_eliminados
+                )
+
+                if resultado.operacion_limpiada:
+                    operaciones_limpiadas += 1
+
+                    self.stdout.write(
+                        f"Archivos eliminados de "
+                        f"{codigo_proceso}: "
+                        f"{resultado.archivos_eliminados}"
+                    )
+
+                else:
+                    limpiezas_omitidas += 1
+
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f"Limpieza omitida "
+                            f"{codigo_proceso}: "
+                            "sin referencias pendientes "
+                            "o con entregas activas."
+                        )
+                    )
 
             except Exception as exc:
                 errores += 1
+
                 self.stderr.write(
                     self.style.ERROR(
-                        f"Error al limpiar {codigo_proceso}: {exc}"
+                        f"Error al limpiar "
+                        f"{codigo_proceso}: {exc}"
                     )
                 )
+
+        # 7. Reporte de simulación.
         if dry_run:
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"Simulación terminada. "
-                    f"Operaciones por cancelar: {len(operaciones_pendientes)}. "
-                    f"Operaciones identificadas para limpieza: "
+                    "Simulación terminada. "
+                    f"Operaciones por cancelar: "
+                    f"{len(operaciones_pendientes)}. "
+                    f"Incidencias por cancelar: "
+                    f"{len(incidencias_pendientes)}. "
+                    "Operaciones actualmente elegibles "
+                    "para limpieza: "
                     f"{len(operaciones_limpieza)}. "
-                    f"No se realizaron cambios."
+                    "Operaciones elegibles para limpieza "
+                    "después de cancelar: "
+                    f"{len(operaciones_limpieza_simulada)}. "
+                    "No se realizaron cambios."
                 )
             )
             return
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                f"Operaciones canceladas: {canceladas}. "
-                f"Operaciones limpiadas: {operaciones_limpiadas}. "
-                f"Archivos eliminados: {archivos_eliminados}. "
-                f"Errores: {errores}"
+        # 8. Reporte de ejecución real.
+        resumen = (
+            f"Operaciones canceladas: {canceladas}. "
+            f"Operaciones omitidas: {operaciones_omitidas}. "
+            f"Incidencias canceladas: {incidencias_canceladas}. "
+            f"Incidencias omitidas: {incidencias_omitidas}. "
+            f"Operaciones limpiadas: {operaciones_limpiadas}. "
+            f"Limpiezas omitidas: {limpiezas_omitidas}. "
+            f"Archivos eliminados: {archivos_eliminados}. "
+            f"Errores: {errores}."
+        )
+
+        if errores:
+            self.stdout.write(
+                self.style.WARNING(resumen)
             )
+
+            raise CommandError(
+                f"La limpieza terminó con {errores} error(es)."
+            )
+
+        self.stdout.write(
+            self.style.SUCCESS(resumen)
         )

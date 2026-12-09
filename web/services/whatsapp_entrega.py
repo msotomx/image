@@ -15,6 +15,12 @@ from web.services.whatsapp_meta import (
     WhatsAppMetaError,
     WhatsAppMetaResultadoIncierto,
 )
+from web.services.whatsapp_lectura import (
+    leer_fotografia_whatsapp,
+)
+from web.services.whatsapp_preparacion import (
+    preparar_imagen_whatsapp,
+)
 import logging
 
 logger = logging.getLogger(__name__)
@@ -72,7 +78,16 @@ def enviar_fotografia_whatsapp(
         ):
             raise ValueError("La fotografía no está procesada.")
 
-        with imagen.imagen_procesada.open("rb") as archivo:
+        contenido, nombre_archivo = leer_fotografia_whatsapp(
+            entrega_imagen_id,
+        )
+
+        with preparar_imagen_whatsapp(
+            contenido,
+            nombre_archivo,
+        ) as archivo:
+            del contenido
+
             fase = "CARGA"
 
             media_id = subir_imagen_whatsapp_meta(
@@ -80,7 +95,7 @@ def enviar_fotografia_whatsapp(
                 phone_number_id=phone_number_id,
                 archivo=archivo,
             )
-
+            
         fase = "ENVIO"
 
         meta_message_id = enviar_imagen_whatsapp_meta(

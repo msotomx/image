@@ -68,22 +68,50 @@ def registrar_imagenes_enviadas(codigo_proceso: str) -> int:
     """
     Registra como enviadas las imágenes seleccionadas.
 
+    No requiere la existencia física de los archivos.
     No consume créditos.
     No modifica el cierre de la operación.
     No duplica fechas de envío en ejecuciones posteriores.
     """
 
-    imagenes = obtener_imagenes_para_entrega(codigo_proceso)
+    paquetes = list(
+        PaqueteImagen.objects.select_for_update()
+        .filter(codigo_proceso=codigo_proceso)
+        .order_by("pk")
+    )
+
+    if not paquetes:
+        raise ValueError("La operación no existe.")
+
+    if any(
+        paquete.estado != PaqueteImagen.EstadoPaquete.CERRADO
+        for paquete in paquetes
+    ):
+        raise ValueError(
+            "La operación todavía no está cerrada."
+        )
+
+    imagenes = list(
+        Imagen.objects.select_for_update()
+        .filter(
+            paquete__in=paquetes,
+            seleccionada=True,
+        )
+        .order_by("pk")
+    )
+
+    if not imagenes:
+        raise ValueError(
+            "La operación no tiene imágenes seleccionadas."
+        )
 
     ids = [imagen.pk for imagen in imagenes]
 
-    pendientes = Imagen.objects.select_for_update().filter(
+    cantidad = Imagen.objects.filter(
         pk__in=ids,
     ).exclude(
         estado_proceso=Imagen.EstadoProceso.ENVIADA,
-    )
-
-    cantidad = pendientes.update(
+    ).update(
         estado_proceso=Imagen.EstadoProceso.ENVIADA,
         fecha_envio=timezone.now(),
     )

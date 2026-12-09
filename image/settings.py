@@ -38,7 +38,7 @@ CSRF_TRUSTED_ORIGINS = [
 # Application definition
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'web.admin_config.ImageEngineAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -115,9 +115,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/4.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = "es-mx"
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = "America/Ciudad_Juarez"
 
 USE_I18N = True
 
@@ -132,6 +132,9 @@ STATIC_URL = 'static/'
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Almacenamiento de documentos privados
+PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
@@ -192,3 +195,18 @@ WHATSAPP_EVENTOS_PROTEGIDOS = tuple(
     ).split(",")
     if valor.strip()
 )
+
+# Recuperación automática del procesamiento de imágenes.
+
+IMAGEN_LEASE_SEGUNDOS = 300
+IMAGEN_HEARTBEAT_SEGUNDOS = 30
+IMAGEN_PROCESAMIENTO_MAX_SEGUNDOS = 900
+IMAGEN_SUBPROCESO_TIMEOUT_SEGUNDOS = 930
+
+# Antigüedad mínima para eliminar archivos huérfanos.
+IMAGEN_HUERFANAS_MIN_HORAS = 24
+
+IMAGEN_WORKER_INTERVALO_SEGUNDOS = 10
+# Reintentos de procesamiento de fotografías
+IMAGEN_INTENTOS_AUTOMATICOS_MAX = 3
+IMAGEN_REINTENTO_INTERVALO_SEGUNDOS = 60

@@ -1,0 +1,196 @@
+{% extends "web/base.html" %}
+
+{% block title %}Confirmar pago | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-9 col-lg-7">
+
+            <div class="card shadow-sm">
+
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">Confirmar pago manual</h5>
+                </div>
+
+                <div class="card-body p-4">
+
+                    <div class="alert alert-info">
+                        Revisa cuidadosamente los datos.
+                        Todavía no se han asignado créditos.
+                    </div>
+
+                    <dl class="row">
+
+                        <dt class="col-sm-5">Ciudad</dt>
+                        <dd class="col-sm-7">{{ sector.ciudad }}</dd>
+
+                        <dt class="col-sm-5">Sector</dt>
+                        <dd class="col-sm-7">
+                            {{ sector.codigo_sector }} -
+                            {{ sector.nombre }}
+                        </dd>
+
+                        <dt class="col-sm-5">Fecha real del pago</dt>
+                        <dd class="col-sm-7">
+                            {{ preparado.fecha_pago|date:"d/m/Y" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Forma de pago</dt>
+                        <dd class="col-sm-7">{{ forma_pago_label }}</dd>
+
+                        <dt class="col-sm-5">Referencia</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ preparado.referencia_pago|default:"Sin referencia" }}
+                        </dd>
+
+                        <dt class="col-sm-5">Observaciones</dt>
+                        <dd class="col-sm-7 text-break">
+                            {{ preparado.observaciones|default:"Sin observaciones" }}
+                        </dd>
+
+                    </dl>
+
+                    <div class="card bg-light mb-4">
+                        <div class="card-body">
+
+                            <div class="text-muted">
+                                Importe recibido
+                            </div>
+
+                            <div class="display-6 fw-bold text-primary mb-3">
+                                ${{ preparado.importe_pagado|floatformat:2 }}
+                                <small class="fs-6">MXN</small>
+                            </div>
+
+                            <table class="table table-sm mb-0">
+
+                                <tr>
+                                    <td>Precio por crédito</td>
+                                    <td class="text-end">
+                                        ${{ preparado.precio_unitario|floatformat:2 }}
+                                    </td>
+                                </tr>
+
+                                <tr>
+                                    <td>Saldo disponible actual</td>
+                                    <td class="text-end">
+                                        {{ preparado.saldo_actual }}
+                                    </td>
+                                </tr>
+
+                                <tr>
+                                    <td>Créditos adquiridos</td>
+                                    <td class="text-end fw-bold text-success">
+                                        +{{ preparado.cantidad_creditos }}
+                                    </td>
+                                </tr>
+
+                                <tr>
+                                    <th>Nuevo saldo estimado</th>
+                                    <th class="text-end text-success">
+                                        {{ preparado.saldo_estimado }}
+                                    </th>
+                                </tr>
+
+                            </table>
+
+                        </div>
+                    </div>
+
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden"
+                            name="token_confirmacion"
+                            value="{{ token_confirmacion }}">
+
+                        {% for error in form.non_field_errors %}
+                            <div class="alert alert-danger">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                        {% if requiere_efectivo %}
+
+                            <div class="alert alert-warning">
+
+                                <strong>Posible pago duplicado</strong>
+
+                                <p class="mt-2 mb-2">
+                                    Existen pagos en efectivo con
+                                    el mismo Sector, fecha e importe.
+                                </p>
+
+                                <div class="form-check">
+
+                                    {{ form.confirmar_coincidencia_efectivo }}
+
+                                    <label class="form-check-label"
+                                           for="{{ form.confirmar_coincidencia_efectivo.id_for_label }}">
+                                        {{ form.confirmar_coincidencia_efectivo.label }}
+                                    </label>
+
+                                </div>
+
+                                {% for error in form.confirmar_coincidencia_efectivo.errors %}
+                                    <div class="text-danger small">
+                                        {{ error }}
+                                    </div>
+                                {% endfor %}
+
+                            </div>
+
+                        {% endif %}
+
+                        <div class="form-check mb-3">
+
+                            {{ form.pago_confirmado }}
+
+                            <label class="form-check-label"
+                                   for="{{ form.pago_confirmado.id_for_label }}">
+                                {{ form.pago_confirmado.label }}
+                            </label>
+
+                        </div>
+
+                        {% for error in form.pago_confirmado.errors %}
+                            <div class="text-danger small mb-3">
+                                {{ error }}
+                            </div>
+                        {% endfor %}
+
+                        <div class="alert alert-warning small">
+                            Una vez registrado, el pago no podrá
+                            editarse ni eliminarse directamente.
+                        </div>
+                            <div class="small text-muted mb-3">
+                                Debes confirmar el pago en menos de 
+                                30 minutos. Las condiciones del pago
+                                pueden cambiar.
+                            </div>
+
+                        <div class="d-flex justify-content-between gap-2">
+
+                            <a href="{% url 'web:pago_manual_captura' %}"
+                               class="btn btn-outline-secondary">
+                                Volver a captura
+                            </a>
+
+                            <button type="submit"
+                                    class="btn btn-success">
+                                Confirmar y registrar pago
+                            </button>
+
+                        </div>
+
+                    </form>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+{% endblock %}
