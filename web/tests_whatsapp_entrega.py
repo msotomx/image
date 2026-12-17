@@ -161,8 +161,17 @@ class WhatsAppEntregaTests(TestCase):
         registrar_incierto.assert_called_once()
         registrar_error.assert_not_called()
 
-    @patch("web.services.whatsapp_envios.IntentoEntregaImagen.objects")
-    def test_confirmacion_tardia(self, objetos):
+    @patch(
+        "web.services.whatsapp_envios._marcar_fotografia_enviada"
+    )
+    @patch(
+        "web.services.whatsapp_envios.IntentoEntregaImagen.objects"
+    )
+    def test_confirmacion_tardia(
+        self,
+        objetos,
+        marcar_fotografia,
+    ):
         from web.services.whatsapp_envios import (
             confirmar_aceptacion_imagen_whatsapp,
         )
@@ -181,6 +190,15 @@ class WhatsAppEntregaTests(TestCase):
         self.assertEqual(
             filtros["estado__in"],
             ["ENVIANDO", "INCIERTA"],
+        )
+
+        cambios = (
+            objetos.filter.return_value.update.call_args.kwargs
+        )
+
+        marcar_fotografia.assert_called_once_with(
+            entrega_imagen_id=999,
+            fecha_envio=cambios["fecha_aceptacion"],
         )
 
     @patch("web.services.whatsapp_envios.IntentoEntregaImagen.objects")
@@ -706,12 +724,17 @@ class WhatsAppEntregaTests(TestCase):
     )
     @patch("web.services.whatsapp_ejecutor.enviar_fotografia_whatsapp")
     @patch("web.services.whatsapp_ejecutor.iniciar_intento_entrega")
+    @patch(
+        "web.services.whatsapp_ejecutor."
+        "validar_entrega_whatsapp_autorizada"
+    )
     @patch("web.services.whatsapp_ejecutor.IntentoEntregaImagen")
     @patch("web.services.whatsapp_ejecutor.IntentoEntrega")
     def test_ejecutar_solicitud_whatsapp(
         self,
         modelo_intento,
         modelo_imagen,
+        validar_autorizacion,
         iniciar,
         enviar,
         cerrar_intento,
@@ -724,11 +747,22 @@ class WhatsAppEntregaTests(TestCase):
         intento = SimpleNamespace(
             pk=100,
             canal=IntentoEntrega.Canal.WHATSAPP,
+            estado=IntentoEntrega.Estado.PENDIENTE,
             clave_idempotencia="WHATSAPP-SOLICITUD-001",
+            codigo_proceso="PROCESO-001",
+            destinatario="526561234567",
+        )
+
+        validar_autorizacion.return_value = (
+            intento.destinatario
         )
 
         modelo_intento.objects.get.return_value = intento
         modelo_intento.Canal.WHATSAPP = IntentoEntrega.Canal.WHATSAPP
+
+        modelo_intento.Estado.PENDIENTE = (
+            IntentoEntrega.Estado.PENDIENTE
+        )
 
         consulta = modelo_imagen.objects.filter.return_value
         consulta.count.return_value = 2
@@ -751,6 +785,11 @@ class WhatsAppEntregaTests(TestCase):
                 "aceptadas": 1,
                 "fallidas": 1,
             },
+        )
+
+        validar_autorizacion.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
+            destinatario="526561234567",
         )
 
         iniciar.assert_called_once_with(
@@ -778,11 +817,12 @@ class WhatsAppEntregaTests(TestCase):
         "siguiente_reintento_whatsapp"
     )
     @patch(
-        "web.services.whatsapp_recuperacion.PaqueteImagen"
+        "web.services.whatsapp_recuperacion."
+        "validar_entrega_whatsapp_autorizada"
     )
     def test_preparar_reintento_automatico_whatsapp(
         self,
-        modelo_paquete,
+        validar_autorizacion,
         siguiente,
         crear_intento,
         modelo_imagen,
@@ -793,7 +833,6 @@ class WhatsAppEntregaTests(TestCase):
             preparar_reintento_automatico_whatsapp,
         )
 
-        # Simular un archivo procesado disponible.
         archivo = MagicMock()
         archivo.name = "imagenes/procesadas/prueba.png"
         archivo.storage.exists.return_value = True
@@ -810,18 +849,14 @@ class WhatsAppEntregaTests(TestCase):
             ),
         )
 
-        # Simular la identificación de la operación.
-        modelo_imagen.objects.filter.return_value \
-            .values_list.return_value.get.return_value = (
-                "PROCESO-001"
-            )
+        # Identificar la entrega original.
+        modelo_imagen.objects.select_related.return_value \
+            .get.return_value = original
 
-        # Simular el bloqueo de los paquetes.
-        modelo_paquete.objects.select_for_update.return_value \
-            .filter.return_value.order_by.return_value = [
-                SimpleNamespace(pk=10),
-            ]
-        
+        # Simular autorización comercial vigente.
+        validar_autorizacion.return_value = "526561234567"
+
+        # Simular el bloqueo de la entrega individual.
         modelo_imagen.objects.select_for_update.return_value \
             .select_related.return_value.get.return_value = original
 
@@ -830,30 +865,23 @@ class WhatsAppEntregaTests(TestCase):
             True,
         )
 
-        modelo_imagen.objects.get_or_create.reset_mock()
-
         siguiente.return_value = 1
         crear_intento.return_value = SimpleNamespace(pk=200)
 
-        # El canal del modelo simulado debe coincidir
-        # con el valor del modelo real.
         resultado = preparar_reintento_automatico_whatsapp(125)
 
         self.assertEqual(resultado, (200, 1))
-        listo.assert_called_once_with(125)
 
-        modelo_paquete.objects.select_for_update \
+        validar_autorizacion.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
+            destinatario="5216561234567",
+        )
+
+        modelo_imagen.objects.select_for_update \
             .assert_called_once_with()
 
-        modelo_paquete.objects.select_for_update.return_value \
-            .filter.assert_called_once_with(
-                codigo_proceso="PROCESO-001",
-            )
-
-        modelo_paquete.objects.select_for_update.return_value \
-            .filter.return_value.order_by.assert_called_once_with(
-                "pk",
-            )
+        listo.assert_called_once_with(125)
+        siguiente.assert_called_once_with(125)
 
         archivo.storage.exists.assert_called_once_with(
             archivo.name
@@ -862,7 +890,7 @@ class WhatsAppEntregaTests(TestCase):
         crear_intento.assert_called_once_with(
             codigo_proceso="PROCESO-001",
             canal=IntentoEntrega.Canal.WHATSAPP,
-            destinatario="5216561234567",
+            destinatario="526561234567",
             clave_idempotencia="WA-RETRY-125-1",
         )
 
@@ -885,11 +913,12 @@ class WhatsAppEntregaTests(TestCase):
         "IntentoEntregaImagen"
     )
     @patch(
-        "web.services.whatsapp_recuperacion.PaqueteImagen"
+        "web.services.whatsapp_recuperacion."
+        "validar_entrega_whatsapp_autorizada"
     )
     def test_reintento_whatsapp_antes_de_cinco_minutos(
         self,
-        modelo_paquete,
+        validar_autorizacion,
         modelo_imagen,
         listo,
         crear_intento,
@@ -898,27 +927,129 @@ class WhatsAppEntregaTests(TestCase):
             preparar_reintento_automatico_whatsapp,
         )
 
-        entrega = SimpleNamespace(pk=125)
+        entrega = SimpleNamespace(
+            pk=125,
+            intento=SimpleNamespace(
+                codigo_proceso="PROCESO-001",
+                destinatario="5216561234567",
+            ),
+        )
+
+        modelo_imagen.objects.select_related.return_value \
+            .get.return_value = entrega
+
+        validar_autorizacion.return_value = "526561234567"
 
         modelo_imagen.objects.select_for_update.return_value \
             .select_related.return_value.get.return_value = entrega
 
-        modelo_imagen.objects.filter.return_value \
-            .values_list.return_value.get.return_value = (
-                "PROCESO-001"
-            )
-
-        modelo_paquete.objects.select_for_update.return_value \
-            .filter.return_value.order_by.return_value = [
-                SimpleNamespace(pk=10),
-            ]
-        
         resultado = preparar_reintento_automatico_whatsapp(125)
 
         self.assertIsNone(resultado)
+
+        validar_autorizacion.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
+            destinatario="5216561234567",
+        )
+
         listo.assert_called_once_with(125)
+
         crear_intento.assert_not_called()
+
         modelo_imagen.objects.get_or_create.assert_not_called()
+
+
+    @patch(
+        "web.services.whatsapp_recuperacion."
+        "validar_entrega_whatsapp_autorizada"
+    )
+    @patch(
+        "web.services.whatsapp_recuperacion."
+        "reintento_whatsapp_listo"
+    )
+    @patch(
+        "web.services.whatsapp_recuperacion."
+        "siguiente_reintento_whatsapp"
+    )
+    @patch(
+        "web.services.whatsapp_recuperacion."
+        "obtener_imagenes_whatsapp_para_revision"
+    )
+    def test_candidatas_excluyen_operaciones_no_autorizadas(
+        self,
+        obtener_imagenes,
+        siguiente_reintento,
+        reintento_listo,
+        validar_autorizacion,
+    ):
+        from unittest.mock import Mock
+
+        from web.services.whatsapp_recuperacion import (
+            obtener_candidatas_recuperacion_whatsapp,
+        )
+
+        def crear_entrega(pk):
+            archivo = Mock()
+            archivo.name = f"fotografia-{pk}.jpg"
+            archivo.storage.exists.return_value = True
+
+            return SimpleNamespace(
+                pk=pk,
+                intento=SimpleNamespace(
+                    codigo_proceso=f"PROCESO-{pk}",
+                    destinatario="526561234567",
+                ),
+                imagen=SimpleNamespace(
+                    imagen_procesada=archivo,
+                ),
+            )
+
+        vencida = crear_entrega(101)
+        no_autorizada = crear_entrega(102)
+        autorizada = crear_entrega(103)
+        adicional = crear_entrega(104)
+
+        obtener_imagenes.return_value = [
+            vencida,
+            no_autorizada,
+            autorizada,
+            adicional,
+        ]
+
+        siguiente_reintento.return_value = 1
+        reintento_listo.return_value = True
+
+        validar_autorizacion.side_effect = [
+            ValueError("Plazo de conservación vencido."),
+            ValueError("Venta sin autorización WhatsApp."),
+            "526561234567",
+        ]
+
+        resultado = obtener_candidatas_recuperacion_whatsapp(
+            limite=1,
+        )
+
+        self.assertEqual(
+            [entrega.pk for entrega in resultado],
+            [103],
+        )
+
+        self.assertEqual(
+            validar_autorizacion.call_count,
+            3,
+        )
+
+        vencida.imagen.imagen_procesada.storage.exists \
+            .assert_not_called()
+
+        no_autorizada.imagen.imagen_procesada.storage.exists \
+            .assert_not_called()
+
+        autorizada.imagen.imagen_procesada.storage.exists \
+            .assert_called_once_with("fotografia-103.jpg")
+
+        adicional.imagen.imagen_procesada.storage.exists \
+            .assert_not_called()
 
     @patch(
         "web.services.whatsapp_recuperacion."
@@ -1013,10 +1144,14 @@ class WhatsAppEntregaTests(TestCase):
             "en ERROR o INCIERTA.",
         )
 
+    @patch(
+        "web.services.whatsapp_envios._marcar_fotografia_enviada"
+    )
     @patch("web.services.whatsapp_envios.IntentoEntregaImagen")
     def test_confirmacion_tardia_con_intento_en_error(
         self,
         modelo_imagen,
+        marcar_fotografia,
     ):
         from web.models import IntentoEntrega
         from web.services.whatsapp_envios import (
@@ -1044,11 +1179,24 @@ class WhatsAppEntregaTests(TestCase):
             filtros["intento__estado__in"],
         )
 
+        cambios = (
+            modelo_imagen.objects.filter
+            .return_value.update.call_args.kwargs
+        )
 
+        marcar_fotografia.assert_called_once_with(
+            entrega_imagen_id=125,
+            fecha_envio=cambios["fecha_aceptacion"],
+        )
+
+    @patch(
+        "web.services.whatsapp_envios._marcar_fotografia_enviada"
+    )
     @patch("web.services.whatsapp_envios.IntentoEntregaImagen")
     def test_confirmacion_tardia_respeta_meta_message_id(
         self,
         modelo_imagen,
+        marcar_fotografia,
     ):
         from django.db.models import Q
         from web.models import IntentoEntrega
@@ -1082,15 +1230,24 @@ class WhatsAppEntregaTests(TestCase):
             filtros["intento__estado__in"],
         )
 
-        self.assertEqual(
-            filtros["pk"],
-            125,
+        cambios = (
+            modelo_imagen.objects.filter
+            .return_value.update.call_args.kwargs
         )
 
+        marcar_fotografia.assert_called_once_with(
+            entrega_imagen_id=125,
+            fecha_envio=cambios["fecha_aceptacion"],
+        )
+
+    @patch(
+        "web.services.whatsapp_envios._marcar_fotografia_enviada"
+    )
     @patch("web.services.whatsapp_envios.IntentoEntregaImagen")
     def test_estados_meta_resuelven_imagen_incierta(
         self,
         modelo_imagen,
+        marcar_fotografia,
     ):
         from web.models import IntentoEntregaImagen
         from web.services.whatsapp_envios import (
@@ -1101,7 +1258,10 @@ class WhatsAppEntregaTests(TestCase):
         )
 
         modelo_imagen.Estado = IntentoEntregaImagen.Estado
+
         modelo_imagen.objects.filter.return_value.update.return_value = 1
+
+        modelo_imagen.objects.values_list.return_value.get.return_value = 125
 
         casos = [
             (registrar_imagen_enviada_whatsapp, False),
@@ -1113,6 +1273,7 @@ class WhatsAppEntregaTests(TestCase):
         for funcion, requiere_error in casos:
             with self.subTest(funcion=funcion.__name__):
                 modelo_imagen.objects.filter.reset_mock()
+                marcar_fotografia.reset_mock()
 
                 if requiere_error:
                     resultado = funcion(
@@ -1124,12 +1285,33 @@ class WhatsAppEntregaTests(TestCase):
 
                 self.assertTrue(resultado)
 
-                filtros = modelo_imagen.objects.filter.call_args.kwargs
+                filtros = (
+                    modelo_imagen.objects.filter.call_args.kwargs
+                )
 
                 self.assertIn(
                     IntentoEntregaImagen.Estado.INCIERTA,
                     filtros["estado__in"],
                 )
+
+                if requiere_error:
+                    marcar_fotografia.assert_not_called()
+                else:
+                    marcar_fotografia.assert_called_once()
+
+                    argumentos = (
+                        marcar_fotografia.call_args.kwargs
+                    )
+
+                    self.assertEqual(
+                        argumentos["entrega_imagen_id"],
+                        125,
+                    )
+
+                    self.assertIsNotNone(
+                        argumentos["fecha_envio"]
+                    )
+
 
     @patch(
         "web.services.whatsapp_reintentos_trabajador."
@@ -1820,7 +2002,8 @@ class WhatsAppMensajesTests(TestCase):
         )
 
     @patch("web.services.whatsapp_mensajes.confirmar_evento_whatsapp")
-    @patch("web.services.whatsapp_mensajes.preparar_solicitud_envio_whatsapp")
+    @patch("web.services.whatsapp_mensajes.programar_entrega_venta_si_autorizada")
+    @patch("web.services.whatsapp_mensajes.registrar_autorizacion_whatsapp")
     @patch("web.services.whatsapp_mensajes.validar_solicitud_whatsapp")
     @patch("web.services.whatsapp_mensajes.reclamar_evento_whatsapp")
     @patch("web.services.whatsapp_mensajes.EventoWhatsApp.objects")
@@ -1829,14 +2012,18 @@ class WhatsAppMensajesTests(TestCase):
         objetos,
         reclamar,
         validar,
-        preparar,
+        autorizar,
+        programar,
         confirmar,
     ):
+        from django.utils import timezone
+
         evento = SimpleNamespace(
             pk=10,
             tipo=EventoWhatsApp.Tipo.MENSAJE,
             mensaje_id="wamid.PRUEBA123",
             telefono="5216561234567",
+            fecha_recepcion=timezone.now(),
             contenido={
                 "type": "text",
                 "text": {
@@ -1848,18 +2035,13 @@ class WhatsAppMensajesTests(TestCase):
         objetos.filter.return_value.first.return_value = evento
         reclamar.return_value = 1
 
-        imagenes = [
-            SimpleNamespace(pk=101),
-            SimpleNamespace(pk=102),
-        ]
-
         validar.return_value = (
             "PROCESO-001",
+            1,
             "526561234567",
-            imagenes,
         )
 
-        preparar.return_value = (20, 2)
+        programar.return_value = (20, 2)
         confirmar.return_value = True
 
         resultado = procesar_mensaje_whatsapp(10)
@@ -1869,18 +2051,25 @@ class WhatsAppMensajesTests(TestCase):
         validar.assert_called_once_with(
             texto="Referencia: TOKEN_PRUEBA",
             telefono_remitente="5216561234567",
+            fecha_referencia=evento.fecha_recepcion,
         )
 
-        preparar.assert_called_once_with(
+        autorizar.assert_called_once_with(
             codigo_proceso="PROCESO-001",
-            destinatario="526561234567",
-            clave_solicitud="wamid.PRUEBA123",
+            version_autorizacion=1,
+            evento_id=10,
+            numero_intento=1,
+        )
+
+        programar.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
         )
 
         confirmar.assert_called_once_with(10, 1)
 
     @patch("web.services.whatsapp_mensajes.registrar_error_evento_whatsapp")
-    @patch("web.services.whatsapp_mensajes.preparar_solicitud_envio_whatsapp")
+    @patch("web.services.whatsapp_mensajes.programar_entrega_venta_si_autorizada")
+    @patch("web.services.whatsapp_mensajes.registrar_autorizacion_whatsapp")
     @patch("web.services.whatsapp_mensajes.validar_solicitud_whatsapp")
     @patch("web.services.whatsapp_mensajes.reclamar_evento_whatsapp")
     @patch("web.services.whatsapp_mensajes.EventoWhatsApp.objects")
@@ -1889,60 +2078,18 @@ class WhatsAppMensajesTests(TestCase):
         objetos,
         reclamar,
         validar,
-        preparar,
+        autorizar,
+        programar,
         registrar_error,
     ):
+        from django.utils import timezone
+
         evento = SimpleNamespace(
             pk=11,
             tipo=EventoWhatsApp.Tipo.MENSAJE,
             mensaje_id="wamid.NO_AUTORIZADO",
             telefono="5216569998888",
-            contenido={
-                "type": "text",
-                "text": {
-                    "body": "Referencia: TOKEN_PRUEBA",
-                },
-            },
-        )
-
-        objetos.filter.return_value.first.return_value = evento
-        reclamar.return_value = 1
-
-        validar.side_effect = ValueError(
-            "El número remitente no coincide con el registrado por el cliente."
-        )
-
-        resultado = procesar_mensaje_whatsapp(11)
-
-        self.assertFalse(resultado)
-        preparar.assert_not_called()
-
-        registrar_error.assert_called_once_with(
-            11,
-            "El número remitente no coincide con el registrado por el cliente.",
-            1,
-        )
-
-    @patch("web.services.whatsapp_mensajes.liberar_evento_whatsapp")
-    @patch("web.services.whatsapp_mensajes.confirmar_evento_whatsapp")
-    @patch("web.services.whatsapp_mensajes.preparar_solicitud_envio_whatsapp")
-    @patch("web.services.whatsapp_mensajes.validar_solicitud_whatsapp")
-    @patch("web.services.whatsapp_mensajes.reclamar_evento_whatsapp")
-    @patch("web.services.whatsapp_mensajes.EventoWhatsApp.objects")
-    def test_error_temporal_libera_evento(
-        self,
-        objetos,
-        reclamar,
-        validar,
-        preparar,
-        confirmar,
-        liberar,
-    ):
-        evento = SimpleNamespace(
-            pk=12,
-            tipo=EventoWhatsApp.Tipo.MENSAJE,
-            mensaje_id="wamid.ERROR_TEMPORAL",
-            telefono="5216561234567",
+            fecha_recepcion=timezone.now(),
             contenido={
                 "type": "text",
                 "text": {
@@ -1956,22 +2103,106 @@ class WhatsAppMensajesTests(TestCase):
 
         validar.return_value = (
             "PROCESO-001",
-            "526561234567",
-            [SimpleNamespace(pk=101)],
+            1,
+            "526569998888",
         )
 
-        preparar.side_effect = RuntimeError(
-            "Error temporal de base de datos"
+        mensaje_error = (
+            "El número remitente no coincide "
+            "con el registrado por el cliente."
         )
 
-        liberar.return_value = True
+        autorizar.side_effect = ValueError(
+            mensaje_error
+        )
 
-        resultado = procesar_mensaje_whatsapp(12)
+        resultado = procesar_mensaje_whatsapp(11)
 
         self.assertFalse(resultado)
 
-        liberar.assert_called_once_with(12, 1)
+        autorizar.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
+            version_autorizacion=1,
+            evento_id=11,
+            numero_intento=1,
+        )
+
+        programar.assert_not_called()
+
+        registrar_error.assert_called_once_with(
+            11,
+            mensaje_error,
+            1,
+        )
+
+    @patch("web.services.whatsapp_mensajes.liberar_evento_whatsapp")
+    @patch("web.services.whatsapp_mensajes.confirmar_evento_whatsapp")
+    @patch("web.services.whatsapp_mensajes.programar_entrega_venta_si_autorizada")
+    @patch("web.services.whatsapp_mensajes.registrar_autorizacion_whatsapp")
+    @patch("web.services.whatsapp_mensajes.validar_solicitud_whatsapp")
+    @patch("web.services.whatsapp_mensajes.reclamar_evento_whatsapp")
+    @patch("web.services.whatsapp_mensajes.EventoWhatsApp.objects")
+    def test_error_temporal_libera_evento(
+        self,
+        objetos,
+        reclamar,
+        validar,
+        autorizar,
+        programar,
+        confirmar,
+        liberar,
+    ):
+        from django.utils import timezone
+
+        evento = SimpleNamespace(
+            pk=12,
+            tipo=EventoWhatsApp.Tipo.MENSAJE,
+            mensaje_id="wamid.ERROR_TEMPORAL",
+            telefono="5216561234567",
+            fecha_recepcion=timezone.now(),
+            contenido={
+                "type": "text",
+                "text": {
+                    "body": "Referencia: TOKEN_PRUEBA",
+                },
+            },
+        )
+
+        objetos.filter.return_value.first.return_value = evento
+        reclamar.return_value = 1
+
+        validar.return_value = (
+            "PROCESO-001",
+            1,
+            "526561234567",
+        )
+
+        programar.side_effect = ValueError(
+            "No fue posible preparar las fotografías."
+        )
+
+        with self.assertLogs(
+            "web.services.whatsapp_mensajes",
+            level="ERROR",
+        ):
+            resultado = procesar_mensaje_whatsapp(12)
+
+        self.assertFalse(resultado)
+
+        autorizar.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
+            version_autorizacion=1,
+            evento_id=12,
+            numero_intento=1,
+        )
+
+        programar.assert_called_once_with(
+            codigo_proceso="PROCESO-001",
+        )
+
         confirmar.assert_not_called()
+
+        liberar.assert_called_once_with(12, 1)
 
 # ***
 

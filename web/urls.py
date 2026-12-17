@@ -18,6 +18,11 @@ urlpatterns = [
     path("recibir-fotografia/", views.recibir_fotografia, name="recibir_fotografia"),
     path("imagenes/<str:codigo_proceso>/", views.ver_imagenes, name="ver_imagenes"),
     path("historial/", views.historial_operaciones, name="historial_operaciones"),
+        path(
+        "historial-ventas/",
+        views.historial_ventas,
+        name="historial_ventas",
+    ),
     path(
         "entregas/pendientes-revision/",
         views.entregas_pendientes_revision,
@@ -313,5 +318,15 @@ urlpatterns = [
         "reportes/consumo-unidad/",
         views_reportes.reporte_consumo_unidad,
         name="reporte_consumo_unidad",
+    ),
+    path(
+        "caja/",
+        views.caja,
+        name="caja",
+    ),
+    path(
+        "caja/<str:codigo_proceso>/confirmar-pago/",
+        views.confirmar_pago,
+        name="confirmar_pago",
     ),
 ]

@@ -299,17 +299,37 @@
 
                                 <td>
 
-                                    {% if operacion.estado_operacion == "CERRADO" %}
+                                {% if operacion.estado_operacion == "CERRADO" %}
+
+                                    {% if operacion.estado_venta == "PAGADO" %}
+
+                                        <span class="badge bg-success">
+                                            Pagada
+                                        </span>
+
+                                    {% else %}
 
                                         <span class="badge bg-secondary">
                                             Cerrada
                                         </span>
 
-                                    {% elif operacion.estado_operacion == "LISTO" %}
+                                    {% endif %}
+
+                                {% elif operacion.estado_operacion == "LISTO" %}
+
+                                    {% if operacion.estado_venta == "PENDIENTE" %}
+
+                                        <span class="badge bg-warning text-dark">
+                                            Pendiente de pago
+                                        </span>
+
+                                    {% else %}
 
                                         <span class="badge bg-success">
                                             Lista para seleccionar
                                         </span>
+
+                                    {% endif %}
 
                                     {% elif operacion.estado_operacion == "PROCESANDO" %}
 

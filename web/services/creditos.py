@@ -15,6 +15,7 @@ from web.models import (
     Sector,
     UnidadVenta,
     IntentoProcesamiento,
+    VentaFotografias,
 )
 
 
@@ -842,6 +843,23 @@ def cancelar_operacion(
             "con la cancelación por vencimiento."
         )
 
+    venta = (
+        VentaFotografias.objects.select_for_update()
+        .filter(codigo_proceso=codigo_proceso)
+        .first()
+    )
+
+    if venta is not None:
+        if venta.unidad_venta_id != referencia.unidad_venta_id:
+            raise ValueError(
+                "La venta pertenece a otra Unidad de Venta."
+            )
+
+        if venta.estado == VentaFotografias.EstadoVenta.PAGADO:
+            raise ValueError(
+                "No se puede cancelar una operación pagada."
+            )
+
     # Una operación cancelada no debe liberar créditos otra vez.
     if all(
         paquete.estado == PaqueteImagen.EstadoPaquete.CANCELADO
@@ -1031,5 +1049,13 @@ def cancelar_operacion(
                 "fecha_liberacion_credito",
             ]
         )
+
+    # Cancelar la venta pendiente asociada.
+    if (
+        venta is not None
+        and venta.estado == VentaFotografias.EstadoVenta.PENDIENTE
+    ):
+        venta.estado = VentaFotografias.EstadoVenta.CANCELADO
+        venta.save(update_fields=["estado"])
 
     return True

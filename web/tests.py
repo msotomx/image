@@ -4619,8 +4619,23 @@ class CreditosServiceTests(TestCase):
         pago.creditos_reservados = 2
         pago.save(update_fields=["creditos_reservados"])
 
+        from web.models import VentaFotografias
+
+        venta = VentaFotografias.objects.create(
+            codigo_proceso=codigo_proceso,
+            unidad_venta=unidad,
+            estado=VentaFotografias.EstadoVenta.PENDIENTE,
+        )
+
         # Primera cancelación.
         cancelar_operacion(codigo_proceso)
+
+        venta.refresh_from_db()
+
+        self.assertEqual(
+            venta.estado,
+            VentaFotografias.EstadoVenta.CANCELADO,
+        )
 
         pago.refresh_from_db()
 
@@ -4649,6 +4664,13 @@ class CreditosServiceTests(TestCase):
 
         # Segunda cancelación: no debe modificar los saldos.
         cancelar_operacion(codigo_proceso)
+
+        venta.refresh_from_db()
+
+        self.assertEqual(
+            venta.estado,
+            VentaFotografias.EstadoVenta.CANCELADO,
+        )
 
         pago.refresh_from_db()
 
@@ -5110,6 +5132,7 @@ class CreditosServiceTests(TestCase):
             estado_paquete=cerrado,
             fecha=vencida,
             original=True,
+            fecha_cierre=None,
         ):
             if estado_paquete == cancelado:
                 estado_credito = (
@@ -5132,6 +5155,7 @@ class CreditosServiceTests(TestCase):
                 estado=estado_paquete,
                 estado_credito=estado_credito,
                 fecha_fin_proceso=fecha,
+                fecha_cierre=fecha_cierre,
                 imagen_original=(
                     f"imagenes/originales/{codigo}.jpg"
                     if original else ""
@@ -5158,6 +5182,21 @@ class CreditosServiceTests(TestCase):
 
         # 2. Operación cerrada y vencida.
         crear_paquete("LIM-CERRADO")
+
+        # Operación procesada hace 13 horas,
+        # pero cerrada hace solamente 11 horas.
+        crear_paquete(
+            "LIM-PAGO-VIGENTE",
+            fecha=vencida,
+            fecha_cierre=vigente,
+        )
+
+        # Operación cerrada hace más de 12 horas.
+        crear_paquete(
+            "LIM-PAGO-VENCIDO",
+            fecha=ahora - timedelta(hours=15),
+            fecha_cierre=vencida,
+        )
 
         # 3. Variantes procesadas sin original.
         paquete = crear_paquete(
@@ -5358,6 +5397,7 @@ class CreditosServiceTests(TestCase):
                 "LIM-WA-ACEPTADA",
                 "LIM-WA-INCIERTA",
                 "LIM-LIMITE",
+                "LIM-PAGO-VENCIDO",
             ],
         )
 
@@ -5402,6 +5442,20 @@ class CreditosServiceTests(TestCase):
         self.assertEqual(
             list(IntentoEntregaImagen.objects.order_by("pk").values()),
             entregas_antes,
+        )
+
+        candidatas = identificar_operaciones_para_limpieza(
+            limite,
+        )
+
+        self.assertNotIn(
+            "LIM-PAGO-VIGENTE",
+            candidatas,
+        )
+
+        self.assertIn(
+            "LIM-PAGO-VENCIDO",
+            candidatas,
         )
 
     def test_eliminar_archivos_operacion_conserva_registros(self):
@@ -7635,6 +7689,7 @@ class CreditosServiceTests(TestCase):
     def test_candidatas_recuperacion_whatsapp_excluye_archivos_eliminados(self):
         import tempfile
         from datetime import timedelta
+        from unittest.mock import patch
 
         from django.core.files.base import ContentFile
         from django.test import override_settings
@@ -7859,11 +7914,16 @@ class CreditosServiceTests(TestCase):
                 )
 
                 # Solicitar una sola candidata a recuperación.
-                candidatas = (
-                    obtener_candidatas_recuperacion_whatsapp(
-                        limite=1
+                with patch(
+                    "web.services.whatsapp_recuperacion."
+                    "validar_entrega_whatsapp_autorizada",
+                    return_value="526561234567",
+                ):
+                    candidatas = (
+                        obtener_candidatas_recuperacion_whatsapp(
+                            limite=1
+                        )
                     )
-                )
 
                 # La fotografía eliminada no debe ocupar
                 # un lugar en el lote de recuperación.
@@ -7923,11 +7983,16 @@ class CreditosServiceTests(TestCase):
                 )
 
                 # Ninguna fotografía debe ser candidata.
-                candidatas = (
-                    obtener_candidatas_recuperacion_whatsapp(
-                        limite=1
+                with patch(
+                    "web.services.whatsapp_recuperacion."
+                    "validar_entrega_whatsapp_autorizada",
+                    return_value="526561234567",
+                ):
+                    candidatas = (
+                        obtener_candidatas_recuperacion_whatsapp(
+                            limite=1
+                        )
                     )
-                )
 
                 self.assertEqual(candidatas, [])
 
@@ -8143,11 +8208,42 @@ class CreditosServiceTests(TestCase):
                 self.assertTrue(ruta_original.exists())
                 self.assertTrue(paquete.imagen_original)
 
-                # Caso 2: ya transcurrieron 25 horas.
+                # Caso 2: procesamiento vencido,
+                # pero cierre todavía vigente.
                 paquete.fecha_fin_proceso = (
+                    timezone.now() - timedelta(hours=30)
+                )
+
+                paquete.fecha_cierre = (
+                    timezone.now() - timedelta(hours=23)
+                )
+
+                paquete.save(
+                    update_fields=[
+                        "fecha_fin_proceso",
+                        "fecha_cierre",
+                    ]
+                )
+
+                with self.assertRaises(ValueError):
+                    eliminar_archivos_operacion(
+                        "PRUEBA-CONSERVACION-24H"
+                    )
+
+                paquete.refresh_from_db()
+
+                self.assertTrue(ruta_original.exists())
+                self.assertTrue(paquete.imagen_original)
+
+                # Caso 3: ya transcurrieron 25 horas
+                # desde el cierre de la operación.
+                paquete.fecha_cierre = (
                     timezone.now() - timedelta(hours=25)
                 )
-                paquete.save(update_fields=["fecha_fin_proceso"])
+
+                paquete.save(
+                    update_fields=["fecha_cierre"]
+                )
 
                 eliminados = eliminar_archivos_operacion(
                     "PRUEBA-CONSERVACION-24H"
@@ -13018,580 +13114,6 @@ class CreditosServiceTests(TestCase):
                     imagen.estado_proceso,
                     Imagen.EstadoProceso.ENVIADA,
                 )
-
-    def test_ver_imagenes_envia_email_sin_consumir_creditos(self):
-        from django.contrib.auth import get_user_model
-        from django.urls import reverse
-
-        User = get_user_model()
-
-        usuario = User.objects.create_user(
-            username="unidad_email_test",
-            password="Test12345!",
-        )
-
-        estado = Estado.objects.create(
-            nombre="Chihuahua",
-            abreviacion="CHIH",
-        )
-
-        ciudad = Ciudad.objects.create(
-            codigo_ciudad="JUAREZ",
-            estado=estado,
-            nombre="Ciudad Juárez",
-        )
-
-        sector = Sector.objects.create(
-            ciudad=ciudad,
-            codigo_sector="JUAREZ001",
-            nombre="Sector Prueba Email",
-            representante="Representante Prueba",
-            telefono1="6560000000",
-        )
-
-        unidad = UnidadVenta.objects.create(
-            sector=sector,
-            usuario=usuario,
-            nombre="Unidad Email",
-            whatsapp="6560000000",
-        )
-
-        pago = Pago.objects.create(
-            codigo_pago="PAGO-VISTA-EMAIL-001",
-            sector=sector,
-            anio=2026,
-            semana=44,
-            importe_pagado=Decimal("100.00"),
-            paquetes_pagados=1,
-            creditos_usados=1,
-            precio_unitario=Decimal("100.00"),
-        )
-
-        codigo_proceso = "PROCESO-VISTA-EMAIL-001"
-
-        PaqueteImagen.objects.create(
-            numero_paquete=1,
-            unidad_venta=unidad,
-            pago=pago,
-            codigo_proceso=codigo_proceso,
-            estado=PaqueteImagen.EstadoPaquete.CERRADO,
-            estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
-            email_destino="cliente@example.com",
-        )
-
-        self.client.force_login(usuario)
-
-        url = reverse(
-            "web:ver_imagenes",
-            args=[codigo_proceso],
-        )
-
-        # Abrir la página para generar la clave en la sesión.
-        respuesta_get = self.client.get(url)
-
-        self.assertEqual(respuesta_get.status_code, 200)
-
-        clave_solicitud = respuesta_get.context[
-            "clave_solicitud_email"
-        ]
-
-        with patch(
-            "web.views.enviar_imagenes_por_email",
-            return_value=2,
-        ) as enviar:
-            respuesta = self.client.post(
-                reverse(
-                    "web:ver_imagenes",
-                    args=[codigo_proceso],
-                ),
-                {
-                    "accion": "enviar_email",
-                    "clave_solicitud": clave_solicitud,
-                },
-            )            
-
-        self.assertEqual(respuesta.status_code, 302)
-
-        enviar.assert_called_once()
-
-        argumentos = enviar.call_args.kwargs
-
-        self.assertEqual(
-            argumentos["codigo_proceso"],
-            codigo_proceso,
-        )
-
-        self.assertEqual(
-            argumentos["clave_solicitud"],
-            clave_solicitud,
-        )
-
-        pago.refresh_from_db()
-
-        self.assertEqual(pago.creditos_usados, 1)
-        self.assertEqual(pago.creditos_reservados, 0)
-
-    def test_ver_imagenes_no_permite_enviar_operacion_ajena(self):
-        from django.contrib.auth import get_user_model
-        from django.urls import reverse
-
-        User = get_user_model()
-
-        usuario_propietario = User.objects.create_user(
-            username="propietario_email",
-            password="Test12345!",
-        )
-
-        usuario_ajeno = User.objects.create_user(
-            username="usuario_ajeno_email",
-            password="Test12345!",
-        )
-
-        estado = Estado.objects.create(
-            nombre="Chihuahua",
-            abreviacion="CHIH",
-        )
-
-        ciudad = Ciudad.objects.create(
-            codigo_ciudad="JUAREZ",
-            estado=estado,
-            nombre="Ciudad Juárez",
-        )
-
-        sector = Sector.objects.create(
-            ciudad=ciudad,
-            codigo_sector="JUAREZ001",
-            nombre="Sector Seguridad Email",
-            representante="Representante Prueba",
-            telefono1="6560000000",
-        )
-
-        unidad_propietaria = UnidadVenta.objects.create(
-            sector=sector,
-            usuario=usuario_propietario,
-            nombre="Unidad Propietaria",
-            whatsapp="6560000000",
-        )
-
-        UnidadVenta.objects.create(
-            sector=sector,
-            usuario=usuario_ajeno,
-            nombre="Unidad Ajena",
-            whatsapp="6560000001",
-        )
-
-        pago = Pago.objects.create(
-            codigo_pago="PAGO-SEGURIDAD-EMAIL-001",
-            sector=sector,
-            anio=2026,
-            semana=44,
-            importe_pagado=Decimal("100.00"),
-            paquetes_pagados=1,
-            creditos_usados=1,
-            precio_unitario=Decimal("100.00"),
-        )
-
-        codigo_proceso = "PROCESO-SEGURIDAD-EMAIL-001"
-
-        PaqueteImagen.objects.create(
-            numero_paquete=1,
-            unidad_venta=unidad_propietaria,
-            pago=pago,
-            codigo_proceso=codigo_proceso,
-            estado=PaqueteImagen.EstadoPaquete.CERRADO,
-            estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
-            email_destino="cliente@example.com",
-        )
-
-        self.client.force_login(usuario_ajeno)
-
-        with patch(
-            "web.views.enviar_imagenes_por_email"
-        ) as enviar:
-            respuesta = self.client.post(
-                reverse(
-                    "web:ver_imagenes",
-                    args=[codigo_proceso],
-                ),
-                {"accion": "enviar_email"},
-            )
-
-        self.assertEqual(respuesta.status_code, 302)
-
-        enviar.assert_not_called()
-
-        pago.refresh_from_db()
-
-        self.assertEqual(pago.creditos_usados, 1)
-        self.assertEqual(pago.creditos_reservados, 0)
-
-    def test_ver_imagenes_no_duplica_email_misma_solicitud(self):
-        from django.contrib.auth import get_user_model
-        from django.core import mail
-        from django.urls import reverse
-
-        from web.models import IntentoEntrega
-
-        User = get_user_model()
-
-        with tempfile.TemporaryDirectory() as directorio:
-            with override_settings(
-                MEDIA_ROOT=directorio,
-                EMAIL_BACKEND=(
-                    "django.core.mail.backends.locmem.EmailBackend"
-                ),
-            ):
-                usuario = User.objects.create_user(
-                    username="unidad_idempotencia",
-                    password="Test12345!",
-                )
-
-                estado = Estado.objects.create(
-                    nombre="Chihuahua",
-                    abreviacion="CHIH",
-                )
-
-                ciudad = Ciudad.objects.create(
-                    codigo_ciudad="JUAREZ",
-                    estado=estado,
-                    nombre="Ciudad Juárez",
-                )
-
-                sector = Sector.objects.create(
-                    ciudad=ciudad,
-                    codigo_sector="JUAREZ001",
-                    nombre="Sector Idempotencia",
-                    representante="Representante Prueba",
-                    telefono1="6560000000",
-                )
-
-                unidad = UnidadVenta.objects.create(
-                    sector=sector,
-                    usuario=usuario,
-                    nombre="Unidad Idempotencia",
-                    whatsapp="6560000000",
-                )
-
-                pago = Pago.objects.create(
-                    codigo_pago="PAGO-VISTA-IDEMPOTENCIA",
-                    sector=sector,
-                    anio=2026,
-                    semana=44,
-                    importe_pagado=Decimal("100.00"),
-                    paquetes_pagados=1,
-                    creditos_usados=1,
-                    precio_unitario=Decimal("100.00"),
-                )
-
-                codigo_proceso = "PROCESO-VISTA-IDEMPOTENCIA"
-
-                paquete = PaqueteImagen.objects.create(
-                    numero_paquete=1,
-                    unidad_venta=unidad,
-                    pago=pago,
-                    codigo_proceso=codigo_proceso,
-                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
-                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
-                    email_destino="cliente@example.com",
-                )
-
-                fondo = Fondo.objects.create(
-                    codigo_fondo="FONDO-VISTA-IDEMPOTENCIA",
-                )
-
-                imagen = Imagen.objects.create(
-                    paquete=paquete,
-                    fondo=fondo,
-                    codigo_imagen="IMAGEN-VISTA-IDEMPOTENCIA",
-                    seleccionada=True,
-                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
-                )
-
-                imagen.imagen_procesada.save(
-                    "fotografia.jpg",
-                    ContentFile(b"fotografia procesada"),
-                    save=True,
-                )
-
-                self.client.force_login(usuario)
-
-                url = reverse(
-                    "web:ver_imagenes",
-                    args=[codigo_proceso],
-                )
-
-                respuesta_get = self.client.get(url)
-                self.assertEqual(respuesta_get.status_code, 200)
-
-                clave_solicitud = respuesta_get.context[
-                    "clave_solicitud_email"
-                ]
-
-                datos = {
-                    "accion": "enviar_email",
-                    "clave_solicitud": clave_solicitud,
-                }
-
-                # Primera solicitud.
-                respuesta_1 = self.client.post(url, datos)
-
-                # El navegador repite exactamente la misma solicitud.
-                respuesta_2 = self.client.post(url, datos)
-
-                self.assertEqual(respuesta_1.status_code, 302)
-                self.assertEqual(respuesta_2.status_code, 302)
-
-                # Solo debe existir un correo.
-                self.assertEqual(len(mail.outbox), 1)
-
-                self.assertEqual(
-                    mail.outbox[0].to,
-                    ["cliente@example.com"],
-                )
-
-                # Solo un intento de entrega.
-                self.assertEqual(
-                    IntentoEntrega.objects.filter(
-                        codigo_proceso=codigo_proceso,
-                        canal=IntentoEntrega.Canal.EMAIL,
-                    ).count(),
-                    1,
-                )
-
-                intento = IntentoEntrega.objects.get(
-                    clave_idempotencia=f"EMAIL-{clave_solicitud}"
-                )
-
-                self.assertEqual(
-                    intento.estado,
-                    IntentoEntrega.Estado.ENVIADO,
-                )
-
-                # No se consumen créditos adicionales.
-                pago.refresh_from_db()
-
-                self.assertEqual(pago.creditos_usados, 1)
-                self.assertEqual(pago.creditos_reservados, 0)
-
-                # Nuevo reenvío voluntario.
-                respuesta_get = self.client.get(url)
-
-                self.assertEqual(respuesta_get.status_code, 200)
-
-                nueva_clave = respuesta_get.context[
-                    "clave_solicitud_email"
-                ]
-
-                self.assertNotEqual(
-                    nueva_clave,
-                    clave_solicitud,
-                )
-
-                respuesta_reenvio = self.client.post(
-                    url,
-                    {
-                        "accion": "enviar_email",
-                        "clave_solicitud": nueva_clave,
-                    },
-                )
-
-                self.assertEqual(
-                    respuesta_reenvio.status_code,
-                    302,
-                )
-
-                # Dos solicitudes diferentes: dos correos.
-                self.assertEqual(len(mail.outbox), 2)
-
-                self.assertEqual(
-                    IntentoEntrega.objects.filter(
-                        codigo_proceso=codigo_proceso,
-                        canal=IntentoEntrega.Canal.EMAIL,
-                        estado=IntentoEntrega.Estado.ENVIADO,
-                    ).count(),
-                    2,
-                )
-
-                # El reenvío no consume créditos.
-                pago.refresh_from_db()
-
-                self.assertEqual(pago.creditos_usados, 1)
-                self.assertEqual(pago.creditos_reservados, 0)
-
-    def test_ver_imagenes_reintenta_email_despues_de_error(self):
-        from unittest.mock import patch
-
-        from django.contrib.auth import get_user_model
-        from django.core import mail
-        from django.urls import reverse
-
-        from web.models import IntentoEntrega
-
-        User = get_user_model()
-
-        with tempfile.TemporaryDirectory() as directorio:
-            with override_settings(
-                MEDIA_ROOT=directorio,
-                EMAIL_BACKEND=(
-                    "django.core.mail.backends.locmem.EmailBackend"
-                ),
-            ):
-                usuario = User.objects.create_user(
-                    username="unidad_reintento_email",
-                    password="Test12345!",
-                )
-
-                estado = Estado.objects.create(
-                    nombre="Chihuahua",
-                    abreviacion="CHIH",
-                )
-
-                ciudad = Ciudad.objects.create(
-                    codigo_ciudad="JUAREZ",
-                    estado=estado,
-                    nombre="Ciudad Juárez",
-                )
-
-                sector = Sector.objects.create(
-                    ciudad=ciudad,
-                    codigo_sector="JUAREZ001",
-                    nombre="Sector Reintento",
-                    representante="Representante Prueba",
-                    telefono1="6560000000",
-                )
-
-                unidad = UnidadVenta.objects.create(
-                    sector=sector,
-                    usuario=usuario,
-                    nombre="Unidad Reintento",
-                    whatsapp="6560000000",
-                )
-
-                pago = Pago.objects.create(
-                    codigo_pago="PAGO-VISTA-REINTENTO",
-                    sector=sector,
-                    anio=2026,
-                    semana=44,
-                    importe_pagado=Decimal("100.00"),
-                    paquetes_pagados=1,
-                    creditos_usados=1,
-                    precio_unitario=Decimal("100.00"),
-                )
-
-                codigo_proceso = "PROCESO-VISTA-REINTENTO"
-
-                paquete = PaqueteImagen.objects.create(
-                    numero_paquete=1,
-                    unidad_venta=unidad,
-                    pago=pago,
-                    codigo_proceso=codigo_proceso,
-                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
-                    estado_credito=PaqueteImagen.EstadoCredito.CONSUMIDO,
-                    email_destino="cliente@example.com",
-                )
-
-                fondo = Fondo.objects.create(
-                    codigo_fondo="FONDO-VISTA-REINTENTO",
-                )
-
-                imagen = Imagen.objects.create(
-                    paquete=paquete,
-                    fondo=fondo,
-                    codigo_imagen="IMAGEN-VISTA-REINTENTO",
-                    seleccionada=True,
-                    estado_proceso=Imagen.EstadoProceso.PROCESADA,
-                )
-
-                imagen.imagen_procesada.save(
-                    "fotografia.jpg",
-                    ContentFile(b"fotografia procesada"),
-                    save=True,
-                )
-
-                self.client.force_login(usuario)
-
-                url = reverse(
-                    "web:ver_imagenes",
-                    args=[codigo_proceso],
-                )
-
-                respuesta_get = self.client.get(url)
-                self.assertEqual(respuesta_get.status_code, 200)
-
-                clave_original = respuesta_get.context[
-                    "clave_solicitud_email"
-                ]
-
-                # Simular falla del servidor de correo.
-                with patch(
-                    "django.core.mail.EmailMessage.send",
-                    side_effect=RuntimeError("Servidor SMTP no disponible"),
-                ):
-                    respuesta_error = self.client.post(
-                        url,
-                        {
-                            "accion": "enviar_email",
-                            "clave_solicitud": clave_original,
-                        },
-                    )
-
-                self.assertEqual(respuesta_error.status_code, 302)
-
-                intento_error = IntentoEntrega.objects.get(
-                    clave_idempotencia=f"EMAIL-{clave_original}"
-                )
-
-                self.assertEqual(
-                    intento_error.estado,
-                    IntentoEntrega.Estado.ERROR,
-                )
-
-                # La vista debe generar una nueva clave.
-                respuesta_get = self.client.get(url)
-                self.assertEqual(respuesta_get.status_code, 200)
-
-                nueva_clave = respuesta_get.context[
-                    "clave_solicitud_email"
-                ]
-
-                self.assertNotEqual(nueva_clave, clave_original)
-
-                # Segundo intento: servidor de correo disponible.
-                respuesta_reintento = self.client.post(
-                    url,
-                    {
-                        "accion": "enviar_email",
-                        "clave_solicitud": nueva_clave,
-                    },
-                )
-
-                self.assertEqual(respuesta_reintento.status_code, 302)
-
-                intento_exitoso = IntentoEntrega.objects.get(
-                    clave_idempotencia=f"EMAIL-{nueva_clave}"
-                )
-
-                self.assertEqual(
-                    intento_exitoso.estado,
-                    IntentoEntrega.Estado.ENVIADO,
-                )
-
-                self.assertEqual(len(mail.outbox), 1)
-
-                # Se conservan ambos intentos.
-                self.assertEqual(
-                    IntentoEntrega.objects.filter(
-                        codigo_proceso=codigo_proceso,
-                        canal=IntentoEntrega.Canal.EMAIL,
-                    ).count(),
-                    2,
-                )
-
-                # El reintento no consume créditos.
-                pago.refresh_from_db()
-
-                self.assertEqual(pago.creditos_usados, 1)
-                self.assertEqual(pago.creditos_reservados, 0)
 
     def test_comando_limpieza_contabiliza_operaciones_omitidas(self):
 

@@ -431,7 +431,7 @@
 
                             {% if unidad_venta.activo %}
 
-                                {% if creditos_disponibles == 0 %}
+                                {% if creditos_disponibles <= 0 %}
 
                                     <div class="alert alert-warning mt-3 mb-0">
 
@@ -468,19 +468,39 @@
 
                 {% endif %}
 
-
                 <div class="mt-4 d-flex flex-wrap gap-2">
 
                     {% if unidad_venta.activo %}
 
-                        <a href="{% url 'web:recibir_fotografia' %}"
-                           class="btn btn-primary">
+                        {% if creditos_disponibles > 0 %}
 
-                            Enviar fotografía
+                            <a href="{% url 'web:recibir_fotografia' %}"
+                            class="btn btn-primary">
 
-                        </a>
+                                Enviar fotografía
+
+                            </a>
+
+                        {% else %}
+
+                            <button type="button"
+                                    class="btn btn-primary"
+                                    disabled>
+
+                                Enviar fotografía
+
+                            </button>
+
+                        {% endif %}
 
                     {% endif %}
+
+                    <a href="{% url 'web:caja' %}"
+                       class="btn btn-success">
+
+                        Caja
+
+                    </a>
 
                     <a href="{% url 'web:historial_operaciones' %}"
                        class="btn btn-outline-primary">
@@ -489,6 +509,12 @@
 
                     </a>
 
+                    <a href="{% url 'web:historial_ventas' %}"
+                       class="btn btn-outline-primary">
+
+                        Historial de ventas
+
+                    </a>
                 </div>
 
             </div>
@@ -538,12 +564,23 @@
                         así como sus cuentas de acceso.
                     </p>
 
-                    <a href="{% url 'web:unidades_venta_lista' %}"
-                       class="btn btn-outline-primary">
+                    <div class="d-flex flex-wrap gap-2">
 
-                        Mis Unidades de Venta
+                        <a href="{% url 'web:unidades_venta_lista' %}"
+                        class="btn btn-outline-primary">
 
-                    </a>
+                            Mis Unidades de Venta
+
+                        </a>
+
+                        <a href="{% url 'web:historial_ventas' %}"
+                        class="btn btn-outline-primary">
+
+                            Historial de ventas
+
+                        </a>
+
+                    </div>
 
                 {% endif %}
 

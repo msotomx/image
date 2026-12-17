@@ -1099,3 +1099,104 @@ class IntentoProcesamiento(models.Model):
             f"Intento {self.numero_intento} - "
             f"{self.get_estado_display()}"
         )
+
+class VentaFotografias(models.Model):
+
+    class EstadoVenta(models.TextChoices):
+        PENDIENTE = "PENDIENTE", "Pendiente de pago"
+        PAGADO = "PAGADO", "Pagado"
+        CANCELADO = "CANCELADO", "Cancelado"
+
+    codigo_proceso = models.CharField(
+        max_length=40,
+        unique=True,
+    )
+
+    unidad_venta = models.ForeignKey(
+        UnidadVenta,
+        on_delete=models.PROTECT,
+        related_name="ventas_fotografias",
+    )
+
+    estado = models.CharField(
+        max_length=12,
+        choices=EstadoVenta.choices,
+        default=EstadoVenta.PENDIENTE,
+        db_index=True,
+    )
+
+    fecha_creacion = models.DateTimeField(
+        default=timezone.now,
+    )
+
+    fecha_pago = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    confirmado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="ventas_fotografias_confirmadas",
+    )
+
+    version_autorizacion = models.PositiveIntegerField(
+        default=1,
+    )
+
+    evento_solicitud = models.ForeignKey(
+        EventoWhatsApp,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="ventas_fotografias",
+    )
+
+    class Meta:
+        ordering = ["-fecha_creacion", "-pk"]
+
+        verbose_name = "Venta de fotografías"
+        verbose_name_plural = "Ventas de fotografías"
+
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    version_autorizacion__gte=1,
+                ),
+                name="ck_venta_version_autorizacion",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        estado="PAGADO",
+                        fecha_pago__isnull=False,
+                        confirmado_por__isnull=False,
+                    )
+                    |
+                    Q(
+                        estado__in=[
+                            "PENDIENTE",
+                            "CANCELADO",
+                        ],
+                        fecha_pago__isnull=True,
+                        confirmado_por__isnull=True,
+                    )
+                ),
+                name="ck_venta_estado_pago",
+            ),
+        ]
+
+        indexes = [
+            models.Index(
+                fields=["unidad_venta", "estado"],
+                name="idx_venta_uv_estado",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.codigo_proceso} - "
+            f"{self.get_estado_display()}"
+        )

@@ -9,47 +9,152 @@ from django.core import signing
 
 
 TOKEN_SALT = "image-engine-whatsapp-entrega"
-TOKEN_MAX_AGE = 15 * 60  # 15 minutos
+TOKEN_MAX_AGE = 120 * 60  # 120 minutos
 
 
-def generar_token_whatsapp(codigo_proceso: str) -> str:
+class WhatsAppTimestampSigner(signing.TimestampSigner):
     """
-    Genera un token firmado para identificar una operación.
+    Valida la firma y la antigüedad del token respecto
+    a la fecha de recepción del mensaje.
     """
-    if not codigo_proceso or not codigo_proceso.strip():
-        raise ValueError("El código de proceso es obligatorio.")
+
+    def __init__(self, *, fecha_referencia, **kwargs):
+        super().__init__(**kwargs)
+        self.fecha_referencia = fecha_referencia
+
+    def unsign(self, value, max_age=None):
+
+        resultado = signing.Signer.unsign(
+            self,
+            value,
+        )
+
+        valor, timestamp = resultado.rsplit(
+            self.sep,
+            1,
+        )
+
+        timestamp = signing.b62_decode(timestamp)
+
+        antiguedad = (
+            self.fecha_referencia.timestamp()
+            - timestamp
+        )
+
+        if antiguedad < 0:
+            raise signing.BadSignature(
+                "El token es posterior a la fecha de recepción."
+            )
+
+        if max_age is not None and antiguedad > max_age:
+            raise signing.SignatureExpired(
+                "El código QR ha vencido."
+            )
+
+        return valor
+
+def generar_token_whatsapp(
+    codigo_proceso,
+    version_autorizacion,
+):
+    codigo_proceso = (codigo_proceso or "").strip()
+
+    if not codigo_proceso:
+        raise ValueError(
+            "El código de operación es obligatorio."
+        )
+
+    if (
+        type(version_autorizacion) is not int
+        or version_autorizacion < 1
+    ):
+        raise ValueError(
+            "La versión de autorización no es válida."
+        )
 
     return signing.dumps(
-        {"codigo_proceso": codigo_proceso.strip()},
+        {
+            "codigo_proceso": codigo_proceso,
+            "version_autorizacion": version_autorizacion,
+        },
         salt=TOKEN_SALT,
     )
 
+def validar_token_whatsapp(
+    token,
+    *,
+    fecha_referencia=None,
+):
 
-def validar_token_whatsapp(token: str) -> str:
-    """
-    Valida la firma y el vencimiento del token.
-    Devuelve el código de proceso.
-    """
     try:
-        datos = signing.loads(
-            token,
-            salt=TOKEN_SALT,
-            max_age=TOKEN_MAX_AGE,
-        )
+
+        if fecha_referencia is None:
+
+            datos = signing.loads(
+                token,
+                salt=TOKEN_SALT,
+                max_age=TOKEN_MAX_AGE,
+            )
+
+        else:
+
+            signer = WhatsAppTimestampSigner(
+                salt=TOKEN_SALT,
+                fecha_referencia=fecha_referencia,
+            )
+
+            datos = signer.unsign_object(
+                token,
+                serializer=signing.JSONSerializer,
+                max_age=TOKEN_MAX_AGE,
+            )
+
+    except signing.SignatureExpired as exc:
+        raise ValueError(
+            "El código QR ha vencido."
+        ) from exc
+
     except signing.BadSignature as exc:
         raise ValueError(
-            "El enlace de WhatsApp es inválido o ha vencido."
+            "El código QR no es válido."
         ) from exc
+
+    if not isinstance(datos, dict):
+        raise ValueError(
+            "El contenido del token no es válido."
+        )
 
     codigo_proceso = datos.get("codigo_proceso")
 
-    if not isinstance(codigo_proceso, str) or not codigo_proceso:
-        raise ValueError("El token no contiene una operación válida.")
+    version_autorizacion = datos.get(
+        "version_autorizacion"
+    )
 
-    return codigo_proceso
+    if (
+        not isinstance(codigo_proceso, str)
+        or not codigo_proceso.strip()
+    ):
+        raise ValueError(
+            "El código de operación no es válido."
+        )
 
+    if (
+        type(version_autorizacion) is not int
+        or version_autorizacion < 1
+    ):
+        raise ValueError(
+            "La versión de autorización no es válida."
+        )
 
-def generar_enlace_whatsapp(codigo_proceso: str) -> str:
+    return (
+        codigo_proceso.strip(),
+        version_autorizacion,
+    )
+
+def generar_enlace_whatsapp(
+    codigo_proceso,
+    version_autorizacion,
+):
     """
     Genera un enlace para abrir WhatsApp con un mensaje
     que identifica la operación.
@@ -61,7 +166,10 @@ def generar_enlace_whatsapp(codigo_proceso: str) -> str:
             "El número empresarial de WhatsApp no está configurado."
         )
 
-    token = generar_token_whatsapp(codigo_proceso)
+    token = generar_token_whatsapp(
+        codigo_proceso,
+        version_autorizacion,
+    )
 
     mensaje = (
         "Hola, quiero recibir mis fotografías de IMAGE ENGINE. "
@@ -72,7 +180,10 @@ def generar_enlace_whatsapp(codigo_proceso: str) -> str:
 
     return f"https://wa.me/{numero}?{parametros}"
 
-def generar_qr_whatsapp(codigo_proceso: str) -> str:
+def generar_qr_whatsapp(
+    codigo_proceso,
+    version_autorizacion,
+):
     """
     Genera un código QR de WhatsApp en formato
     PNG codificado en Base64.
@@ -81,7 +192,10 @@ def generar_qr_whatsapp(codigo_proceso: str) -> str:
     No modifica la base de datos.
     No consume créditos.
     """
-    enlace = generar_enlace_whatsapp(codigo_proceso)
+    enlace = generar_enlace_whatsapp(
+        codigo_proceso,
+        version_autorizacion,
+    )
 
     qr = qrcode.QRCode(
         version=None,

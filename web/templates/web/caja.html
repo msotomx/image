@@ -1,0 +1,234 @@
+{% extends "web/base.html" %}
+
+{% block title %}Caja | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <!-- Encabezado -->
+    <div class="d-flex flex-wrap justify-content-between
+                align-items-center gap-2 mb-4">
+
+        <div>
+            <h2 class="mb-1">Caja</h2>
+
+            <div class="text-muted">
+                {{ unidad_venta.nombre }}
+            </div>
+        </div>
+
+        <a href="{% url 'web:inicio' %}"
+           class="btn btn-outline-secondary">
+            Volver al inicio
+        </a>
+
+    </div>
+
+    <!-- Buscador -->
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <h5 class="card-title mb-3">
+                Buscar venta pendiente
+            </h5>
+
+            <form method="get"
+                  action="{% url 'web:caja' %}">
+
+                <div class="row g-3 align-items-end">
+
+                    <div class="col-12 col-md-6">
+
+                        <label for="telefono"
+                               class="form-label">
+                            WhatsApp del cliente
+                        </label>
+
+                        <input type="tel"
+                               class="form-control form-control-lg"
+                               id="telefono"
+                               name="telefono"
+                               value="{{ telefono }}"
+                               placeholder="6561234567"
+                               autocomplete="off"
+                               maxlength="25"
+                               required
+                               autofocus>
+
+                    </div>
+
+                    <div class="col-12 col-md-auto">
+
+                        <button type="submit"
+                                class="btn btn-primary btn-lg w-100">
+                            Buscar
+                        </button>
+
+                    </div>
+
+                    {% if busqueda_realizada %}
+
+                        <div class="col-12 col-md-auto">
+
+                            <a href="{% url 'web:caja' %}"
+                               class="btn btn-outline-secondary btn-lg w-100">
+                                Limpiar
+                            </a>
+
+                        </div>
+
+                    {% endif %}
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <!-- Resultado de búsqueda -->
+    {% if error_busqueda %}
+
+        <div class="alert alert-danger"
+             role="alert">
+
+            {{ error_busqueda }}
+
+        </div>
+
+    {% elif busqueda_realizada %}
+
+        {% if ventas %}
+
+            <div class="d-flex flex-wrap
+                        justify-content-between
+                        align-items-center mb-3">
+
+                <h5 class="mb-0">
+                    Ventas pendientes de pago
+                </h5>
+
+                <span class="text-muted">
+                    Resultados: {{ ventas|length }}
+                </span>
+
+            </div>
+
+            {% if ventas|length > 1 %}
+
+                <div class="alert alert-info">
+
+                    El cliente tiene varias ventas pendientes.
+                    Identifica la operación correspondiente.
+
+                </div>
+
+            {% endif %}
+
+            {% for venta in ventas %}
+
+                <div class="card shadow-sm mb-3">
+
+                    <div class="card-body">
+
+                        <div class="row g-3
+                                    align-items-center">
+
+                            <div class="col-12 col-lg">
+
+                                <div class="text-muted small">
+                                    Código de operación
+                                </div>
+
+                                <div class="fw-bold fs-5 text-break">
+                                    {{ venta.codigo_proceso }}
+                                </div>
+
+                                <div class="text-muted mt-2">
+
+                                    Registrada:
+                                    {{ venta.fecha_creacion|date:"d/m/Y H:i" }}
+
+                                </div>
+
+                            </div>
+
+                            <div class="col-12 col-lg-auto">
+
+                                <span class="badge bg-warning text-dark">
+                                    {{ venta.get_estado_display }}
+                                </span>
+
+                            </div>
+
+                            <div class="col-12 col-lg-auto">
+
+                                <div class="d-flex flex-wrap gap-2">
+
+                                    <a href="{% url 'web:ver_imagenes' venta.codigo_proceso %}"
+                                       class="btn btn-outline-primary">
+
+                                        Ver fotografías
+
+                                    </a>
+
+                                    <form
+                                        method="post"
+                                        action="{% url 'web:confirmar_pago' venta.codigo_proceso %}"
+                                        class="d-inline"
+                                        onsubmit="return confirm('¿Confirmas que el cliente realizó el pago de esta operación?');"
+                                    >
+                                        {% csrf_token %}
+
+                                        <button
+                                            type="submit"
+                                            class="btn btn-success"
+                                        >
+                                            Confirmar pago
+                                        </button>
+                                    </form>
+
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            {% endfor %}
+
+        {% else %}
+
+            <div class="alert alert-info">
+
+                No se encontraron ventas pendientes de pago
+                para este número de WhatsApp.
+
+            </div>
+
+        {% endif %}
+
+    {% else %}
+
+        <div class="text-center text-muted py-5">
+
+            <h5>Consulta de ventas pendientes</h5>
+
+            <p class="mb-0">
+                Captura el número de WhatsApp del cliente
+                para localizar sus ventas.
+            </p>
+
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

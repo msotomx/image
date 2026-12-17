@@ -8,9 +8,11 @@ from web.services.whatsapp_envios import (
 from web.models import IntentoEntrega
 from web.models import IntentoEntregaImagen
 from web.services.intentos_entrega import crear_intento_entrega
-from web.models import PaqueteImagen
+from web.services.whatsapp_autorizacion import (
+    validar_entrega_whatsapp_autorizada,
+)
 
-MAX_REINTENTOS_WHATSAPP = 3
+MAX_REINTENTOS_WHATSAPP = 5
 
 
 def obtener_candidatas_recuperacion_whatsapp(limite: int = 50):
@@ -19,7 +21,8 @@ def obtener_candidatas_recuperacion_whatsapp(limite: int = 50):
 
     Omite fotografías sin archivo procesado disponible,
     que ya generaron otro reintento, agotaron el máximo
-    permitido o todavía deben esperar.
+    permitido, todavía deben esperar o no cuentan con
+    autorización comercial vigente.
 
     No crea intentos, no envía mensajes ni consume créditos.
     """
@@ -39,6 +42,15 @@ def obtener_candidatas_recuperacion_whatsapp(limite: int = 50):
             continue
 
         if not reintento_whatsapp_listo(entrega.pk):
+            continue
+
+        try:
+            with transaction.atomic():
+                validar_entrega_whatsapp_autorizada(
+                    codigo_proceso=entrega.intento.codigo_proceso,
+                    destinatario=entrega.intento.destinatario,
+                )
+        except ValueError:
             continue
 
         if not archivo.storage.exists(archivo.name):
@@ -115,37 +127,33 @@ def preparar_reintento_automatico_whatsapp(
     Devuelve (intento_id, numero_reintento), o None
     si no corresponde recuperar la fotografía.
 
-    Coordina el bloqueo con la limpieza de fotografías.
-    Verifica la disponibilidad del archivo procesado.
+    Requiere autorización comercial vigente.
 
     No envía mensajes ni consume créditos.
     """
 
-    # Identificar la operación antes de adquirir bloqueos.
-    codigo_proceso = (
+    referencia = (
         IntentoEntregaImagen.objects
-        .filter(pk=entrega_imagen_id)
-        .values_list(
-            "imagen__paquete__codigo_proceso",
-            flat=True,
+        .select_related("intento")
+        .get(pk=entrega_imagen_id)
+    )
+
+    codigo_proceso = referencia.intento.codigo_proceso
+
+    # Validar autorización y respetar el orden
+    # de bloqueo: Sector, Paquetes y Venta.
+    try:
+
+        destinatario = validar_entrega_whatsapp_autorizada(
+            codigo_proceso=codigo_proceso,
+            destinatario=referencia.intento.destinatario,
         )
-        .get()
-    )
 
-    # Bloquear los paquetes en el mismo orden
-    # utilizado por limpieza y reclamación de WhatsApp.
-    paquetes = list(
-        PaqueteImagen.objects
-        .select_for_update()
-        .filter(codigo_proceso=codigo_proceso)
-        .order_by("pk")
-    )
-
-    if not paquetes:
+    except ValueError:
         return None
 
-    # Bloquear el registro individual después
-    # de adquirir el bloqueo de los paquetes.
+    # Bloquear la entrega individual después
+    # de adquirir los bloqueos comerciales.
     entrega = (
         IntentoEntregaImagen.objects
         .select_for_update()
@@ -153,7 +161,6 @@ def preparar_reintento_automatico_whatsapp(
         .get(pk=entrega_imagen_id)
     )
 
-    # Respetar el intervalo mínimo antes de recuperar.
     if not reintento_whatsapp_listo(entrega.pk):
         return None
 
@@ -162,7 +169,6 @@ def preparar_reintento_automatico_whatsapp(
     if numero is None:
         return None
 
-    # Verificar la disponibilidad de la fotografía.
     archivo = entrega.imagen.imagen_procesada
 
     if not archivo:
@@ -171,13 +177,12 @@ def preparar_reintento_automatico_whatsapp(
     if not archivo.storage.exists(archivo.name):
         return None
 
-    # Conservar la lógica de idempotencia existente.
     clave = f"WA-RETRY-{entrega.pk}-{numero}"
 
     intento = crear_intento_entrega(
-        codigo_proceso=entrega.intento.codigo_proceso,
+        codigo_proceso=codigo_proceso,
         canal=IntentoEntrega.Canal.WHATSAPP,
-        destinatario=entrega.intento.destinatario,
+        destinatario=destinatario,
         clave_idempotencia=clave,
     )
 
@@ -204,7 +209,7 @@ def reintento_whatsapp_listo(entrega_imagen_id: int) -> bool:
     )
 
     if entrega.estado != IntentoEntregaImagen.Estado.ERROR:
-        return None
+        return False
 
     referencia = (
         entrega.fecha_inicio_envio
@@ -217,7 +222,8 @@ def reintento_whatsapp_listo(entrega_imagen_id: int) -> bool:
 
 def preparar_lote_recuperacion_whatsapp(limite: int = 50) -> dict:
     """
-    Prepara recuperaciones de fotografías con ERROR o INCIERTA.
+    Prepara recuperaciones de fotografías con ERROR
+    y autorización comercial vigente.
 
     No envía mensajes a Meta ni consume créditos.
     """

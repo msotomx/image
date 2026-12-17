@@ -1,11 +1,14 @@
 from django.core.exceptions import PermissionDenied
+
 from django.db.models import (
     Case,
     CharField,
     Count,
     F,
     Max,
+    OuterRef,
     Q,
+    Subquery,
     Value,
     When,
 )
@@ -14,6 +17,7 @@ from web.models import (
     Imagen,
     PaqueteImagen,
     UnidadVenta,
+    VentaFotografias,
 )
 
 from web.services.permisos import (
@@ -102,8 +106,16 @@ def obtener_operaciones_consulta(*, usuario):
 
     No modifica paquetes, imágenes ni créditos.
     """
-
     estados = PaqueteImagen.EstadoPaquete
+
+    venta_asociada = (
+        VentaFotografias.objects.filter(
+            codigo_proceso=OuterRef("codigo_proceso"),
+            unidad_venta_id=OuterRef("unidad_venta_id"),
+        )
+        .order_by()
+        .values("estado")[:1]
+    )
 
     return (
         obtener_paquetes_consultables(usuario=usuario)
@@ -197,6 +209,12 @@ def obtener_operaciones_consulta(*, usuario):
 
                 output_field=CharField(max_length=20),
             )
+        )
+        .annotate(
+            estado_venta=Subquery(
+                venta_asociada,
+                output_field=CharField(max_length=12),
+            ),
         )
         .order_by(
             "-fecha_creacion",

@@ -3,7 +3,9 @@ from django.utils import timezone
 
 from web.models import IntentoEntrega, PaqueteImagen
 from web.services.permisos import es_administrador
-
+from web.services.whatsapp_autorizacion import (
+    validar_entrega_whatsapp_autorizada,
+)
 
 @transaction.atomic
 def crear_intento_entrega(
@@ -174,6 +176,36 @@ def registrar_error_entrega(
 
         return True
 
+def rechazar_intento_entrega_pendiente(
+    clave_idempotencia: str,
+    mensaje_error: str,
+) -> bool:
+    """
+    Rechaza un intento antes de iniciar su envío.
+
+    True: cambió de PENDIENTE a ERROR.
+    False: el intento ya no estaba pendiente.
+
+    No modifica créditos ni fotografías.
+    """
+
+    mensaje_error = mensaje_error.strip()
+
+    if not mensaje_error:
+        raise ValueError(
+            "El mensaje de error es obligatorio."
+        )
+
+    actualizado = IntentoEntrega.objects.filter(
+        clave_idempotencia=clave_idempotencia,
+        estado=IntentoEntrega.Estado.PENDIENTE,
+    ).update(
+        estado=IntentoEntrega.Estado.ERROR,
+        mensaje_error=mensaje_error,
+    )
+
+    return bool(actualizado)
+
 def evaluar_reintento_entrega(codigo_proceso: str, canal: str) -> str:
     """
     Evalúa el estado del último intento de una operación.
@@ -258,10 +290,20 @@ def autorizar_reintento_entrega(
 
     with transaction.atomic():
 
+        if canal == IntentoEntrega.Canal.WHATSAPP:
+
+            destinatario = validar_entrega_whatsapp_autorizada(
+                codigo_proceso=codigo_proceso,
+                destinatario=destinatario,
+            )
+
         paquetes = list(
-            PaqueteImagen.objects.select_for_update().filter(
+            PaqueteImagen.objects
+            .select_for_update()
+            .filter(
                 codigo_proceso=codigo_proceso,
             )
+            .order_by("pk")
         )
 
         if not paquetes:
@@ -317,6 +359,12 @@ def autorizar_reintento_entrega(
             fecha_autorizacion=timezone.now(),
             motivo_autorizacion=motivo,
         )
+        if canal == IntentoEntrega.Canal.WHATSAPP:
+            from web.services.whatsapp_imagenes import (
+                preparar_imagenes_whatsapp,
+            )
+
+            preparar_imagenes_whatsapp(nuevo_intento.pk)
 
         return nuevo_intento
 

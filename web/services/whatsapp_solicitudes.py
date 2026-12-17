@@ -1,38 +1,35 @@
+from web.models import PaqueteImagen
+
 from web.services.whatsapp_eventos import extraer_token_whatsapp
+
 from web.services.whatsapp_qr import validar_token_whatsapp
-from web.services.entrega import obtener_imagenes_para_entrega
 
 
 def validar_solicitud_whatsapp(
+    *,
     texto: str,
     telefono_remitente: str,
-):
-    """
-    Valida una solicitud recibida por WhatsApp.
-
-    Comprueba la referencia firmada y que el remitente
-    sea el cliente final registrado en la operación.
-
-    No envía fotografías ni modifica créditos.
-    """
+    fecha_referencia=None,
+) -> tuple[str, int, str]:
 
     token = extraer_token_whatsapp(texto)
 
-    codigo_proceso = validar_token_whatsapp(token)
-
-    telefono_autorizado = validar_remitente_whatsapp(
-        codigo_proceso=codigo_proceso,
-        telefono_remitente=telefono_remitente,
+    codigo_proceso, version_autorizacion = (
+        validar_token_whatsapp(
+            token,
+            fecha_referencia=fecha_referencia,
+        )
     )
 
-    imagenes = obtener_imagenes_para_entrega(
-        codigo_proceso
+    telefono_normalizado = normalizar_whatsapp_mexico(
+        telefono_remitente
     )
 
-    return codigo_proceso, telefono_autorizado, imagenes
-
-
-from web.models import PaqueteImagen
+    return (
+        codigo_proceso,
+        version_autorizacion,
+        telefono_normalizado,
+    )
 
 def normalizar_whatsapp_mexico(numero: str) -> str:
     """

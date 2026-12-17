@@ -1,10 +1,10 @@
 import uuid
-from uuid import uuid4
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404
 from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.db.models import Q, Count, Max
+from django.db.models import Sum
 from django.core.paginator import Paginator
 from django.http import Http404
 from django.views.decorators.cache import never_cache
@@ -12,12 +12,17 @@ from django.views.decorators.http import (
     require_GET,
     require_http_methods,
 )
+from datetime import timedelta
+from django.conf import settings
+from django.utils import timezone
+from django.core.exceptions import PermissionDenied
+from django.views.decorators.http import require_POST
 
 from web.models import Sector, UnidadVenta, PaqueteImagen, Imagen
-from web.models import IntentoEntrega, Estado, Ciudad
+from web.models import IntentoEntrega, Estado, Ciudad, VentaFotografias
 from web.forms import RecepcionImagenForm
 from web.services.procesamiento import recibir_imagen, procesar_variantes
-from web.services.creditos import cerrar_operacion
+
 from web.services.creditos import obtener_creditos_disponibles
 from web.services.intentos_entrega import (
     listar_entregas_pendientes_revision,
@@ -25,11 +30,7 @@ from web.services.intentos_entrega import (
     resumir_entregas_pendientes_revision,
 )
 from web.forms_entrega import RevisionEntregaForm
-from web.services.entrega import enviar_imagenes_por_email
 from web.services.whatsapp_qr import generar_qr_whatsapp
-from web.services.whatsapp_clientes import (
-    registrar_whatsapp_cliente,
-)
 from web.services.permisos import (
     es_administrador,
     es_staff_operativo,
@@ -49,7 +50,15 @@ from web.forms_dashboard import (
 from web.services.consulta_dashboard import (
     consultar_dashboard,
 )
-
+from web.services.ventas import (
+    registrar_venta_pendiente,
+    buscar_ventas_pendientes,
+    confirmar_pago_venta,
+)
+from web.services.consulta_ventas import (
+    consultar_ventas,
+    obtener_ambito_ventas,
+)
 
 @login_required
 @never_cache
@@ -279,198 +288,69 @@ def ver_imagenes(request, codigo_proceso):
         )
         return redirect("web:inicio")
 
+    # Registro y modificación de venta pendiente.
+
     if request.method == "POST":
 
-        accion = request.POST.get("accion", "cerrar")
+        accion = request.POST.get("accion", "")
 
-        if accion == "enviar_email":
-
-            # Solo se permite enviar operaciones cerradas.
-            if paquetes.exclude(
-                estado=PaqueteImagen.EstadoPaquete.CERRADO
-            ).exists():
-                messages.error(
-                    request,
-                    "La operación debe estar cerrada antes de enviar."
-                )
-
-            else:
-                try:
-                    clave_solicitud = request.POST.get(
-                        "clave_solicitud", ""
-                    ).strip()
-
-                    if not clave_solicitud:
-                        raise ValueError(
-                            "La solicitud de envío no tiene una clave válida."
-                        )
-
-                    claves_email = request.session.get(
-                        "claves_solicitud_email", {}
-                    )
-
-                    clave_esperada = claves_email.get(
-                        codigo_proceso
-                    )
-
-                    claves_utilizadas = request.session.get(
-                        "claves_email_utilizadas", {}
-                    )
-
-                    claves_anteriores = claves_utilizadas.get(
-                        codigo_proceso, []
-                    )
-
-                    if (
-                        clave_solicitud != clave_esperada
-                        and clave_solicitud not in claves_anteriores
-                    ):
-                        raise ValueError(
-                            "La solicitud de envío no es válida "
-                            "para esta operación."
-                        )
-
-                    cantidad = enviar_imagenes_por_email(
-                        codigo_proceso=codigo_proceso,
-                        clave_solicitud=clave_solicitud,
-                    )
-
-                    if cantidad > 0:
-                        claves_email = request.session.get(
-                            "claves_solicitud_email", {}
-                        )
-
-                        # Conservar la clave utilizada para reconocer
-                        # una repetición de la misma solicitud.
-                        claves_utilizadas = request.session.get(
-                            "claves_email_utilizadas", {}
-                        )
-
-                        claves_operacion = claves_utilizadas.get(
-                            codigo_proceso, []
-                        )
-
-                        if clave_solicitud not in claves_operacion:
-                            claves_operacion.append(clave_solicitud)
-
-                        claves_utilizadas[codigo_proceso] = claves_operacion
-
-                        # Preparar una nueva solicitud voluntaria.
-                        claves_email[codigo_proceso] = uuid4().hex
-
-                        request.session["claves_email_utilizadas"] = (
-                            claves_utilizadas
-                        )
-                        request.session["claves_solicitud_email"] = (
-                            claves_email
-                        )
-                        request.session.modified = True
-
-                except (ValueError, OSError, RuntimeError) as exc:
-
-                    # Si el servicio registró un intento fallido,
-                    # preparar una clave nueva para el reintento.
-                    if clave_solicitud:
-                        intento_fallido = IntentoEntrega.objects.filter(
-                            clave_idempotencia=f"EMAIL-{clave_solicitud}",
-                            codigo_proceso=codigo_proceso,
-                            estado=IntentoEntrega.Estado.ERROR,
-                        ).exists()
-
-                        if intento_fallido:
-                            claves_email = request.session.get(
-                                "claves_solicitud_email", {}
-                            )
-
-                            if claves_email.get(codigo_proceso) == clave_solicitud:
-                                claves_email[codigo_proceso] = uuid4().hex
-
-                                request.session["claves_solicitud_email"] = (
-                                    claves_email
-                                )
-                                request.session.modified = True
-
-                    messages.error(
-                        request,
-                        f"No fue posible enviar las fotografías: {exc}"
-                    )
-
-                else:
-                    if cantidad:
-                        messages.success(
-                            request,
-                            f"Se enviaron {cantidad} fotografías por email."
-                        )
-                    else:
-                        messages.info(
-                            request,
-                            "La solicitud ya había sido procesada."
-                        )
-
-
-        elif accion == "registrar_whatsapp_cliente":
-
-            if paquetes.exclude(
-                estado=PaqueteImagen.EstadoPaquete.CERRADO
-            ).exists():
-                messages.error(
-                    request,
-                    "La operación debe estar cerrada antes "
-                    "de registrar el WhatsApp del cliente."
-                )
-
-            else:
-                try:
-                    telefono = request.POST.get(
-                        "whatsapp_cliente", ""
-                    ).strip()
-
-                    telefono_normalizado = registrar_whatsapp_cliente(
-                        codigo_proceso=codigo_proceso,
-                        telefono=telefono,
-                    )
-
-                except ValueError as exc:
-                    messages.error(request, str(exc))
-
-                else:
-                    messages.success(
-                        request,
-                        "WhatsApp del cliente registrado correctamente: "
-                        f"{telefono_normalizado}"
-                    )
-
-        elif accion == "cerrar":
+        if accion == "registrar_venta_pendiente":
 
             try:
+
                 imagenes_ids = [
                     int(valor)
-                    for valor in request.POST.getlist("imagenes_ids")
+                    for valor in request.POST.getlist(
+                        "imagenes_ids"
+                    )
                 ]
 
-                cerrar_operacion(
+                telefono = request.POST.get(
+                    "whatsapp_cliente", ""
+                ).strip()
+
+                registrar_venta_pendiente(
+                    usuario=request.user,
                     codigo_proceso=codigo_proceso,
                     imagenes_ids=imagenes_ids,
+                    telefono=telefono,
                 )
 
             except (ValueError, TypeError) as exc:
-                messages.error(request, str(exc))
 
-            else:
-                messages.success(
+                messages.error(
                     request,
-                    "Operación cerrada correctamente. "
-                    "Las imágenes seleccionadas quedaron registradas "
-                    "y los créditos correspondientes fueron consumidos."
+                    str(exc),
                 )
 
+            else:
+
+                messages.success(
+                    request,
+                    "Selección y WhatsApp registrados correctamente. "
+                    "La venta está pendiente de pago."
+                )
+
+        elif accion == "enviar_email":
+
+            messages.error(
+                request,
+                "El envío por correo electrónico está deshabilitado."
+            )
+
         else:
-            messages.error(request, "Acción no válida.")
+
+            messages.error(
+                request,
+                "Acción no válida."
+            )
 
         return redirect(
             "web:ver_imagenes",
             codigo_proceso=codigo_proceso,
         )
+
+    # Consultar fotografías.
 
     imagenes = (
         Imagen.objects.filter(
@@ -484,43 +364,113 @@ def ver_imagenes(request, codigo_proceso):
         .order_by("codigo_imagen")
     )
 
+    # Estado operativo.
+
     operacion_cerrada = not paquetes.exclude(
         estado=PaqueteImagen.EstadoPaquete.CERRADO
+    ).exists()
+
+    operacion_cancelada = not paquetes.exclude(
+        estado=PaqueteImagen.EstadoPaquete.CANCELADO
+    ).exists()
+
+    operacion_error = paquetes.filter(
+        estado=PaqueteImagen.EstadoPaquete.ERROR
     ).exists()
 
     operacion_procesando = paquetes.filter(
         estado=PaqueteImagen.EstadoPaquete.PROCESANDO
     ).exists()
 
-    operacion_lista = (
-        not operacion_cerrada
-        and not operacion_procesando
-        and not paquetes.exclude(
-            estado=PaqueteImagen.EstadoPaquete.LISTO
-        ).exists()
-    )
+    operacion_lista = not paquetes.exclude(
+        estado=PaqueteImagen.EstadoPaquete.LISTO
+    ).exists()
 
     operacion_esperando = (
         not operacion_cerrada
+        and not operacion_cancelada
+        and not operacion_error
         and not operacion_procesando
         and not operacion_lista
     )
 
-    # carrusel de imagenes
+    # Consultar venta.
+
+    venta = VentaFotografias.objects.filter(
+        codigo_proceso=codigo_proceso,
+        unidad_venta=unidad_venta,
+    ).first()
+
+    venta_pendiente = (
+        venta is not None
+        and venta.estado == VentaFotografias.EstadoVenta.PENDIENTE
+    )
+
+    venta_pagada = (
+        venta is not None
+        and venta.estado == VentaFotografias.EstadoVenta.PAGADO
+    )
+
+    venta_cancelada = (
+        venta is not None
+        and venta.estado == VentaFotografias.EstadoVenta.CANCELADO
+    )
+
+    # Vigencia de la operación.
+
+    fecha_limite = timezone.now() - timedelta(
+        hours=settings.HORAS_CONSERVACION_IMAGENES,
+    )
+
+    operacion_vencida = False
+
+    if operacion_lista:
+
+        operacion_vencida = any(
+            paquete.fecha_fin_proceso is None
+            or paquete.fecha_fin_proceso <= fecha_limite
+            for paquete in paquetes
+        )
+
+    elif operacion_cerrada and venta_pagada:
+
+        operacion_vencida = any(
+            paquete.fecha_cierre is None
+            or paquete.fecha_cierre <= fecha_limite
+            for paquete in paquetes
+        )
+
+    puede_modificar_venta = (
+        operacion_lista
+        and not operacion_vencida
+        and (
+            venta is None
+            or venta_pendiente
+        )
+    )
+
+    # Carrusel de operaciones.
+
     codigos_operaciones = list(
         PaqueteImagen.objects.filter(
             unidad_venta=unidad_venta,
         )
         .exclude(
-            estado=PaqueteImagen.EstadoPaquete.CERRADO
+            estado__in=[
+                PaqueteImagen.EstadoPaquete.CERRADO,
+                PaqueteImagen.EstadoPaquete.CANCELADO,
+            ],
         )
         .order_by("fecha_creacion", "id")
         .values_list("codigo_proceso", flat=True)
         .distinct()
     )
 
-    # Evitar duplicados cuando una operación tiene dos paquetes.
-    codigos_operaciones = list(dict.fromkeys(codigos_operaciones))
+    # Evitar duplicados cuando existen dos paquetes.
+
+    codigos_operaciones = list(
+        dict.fromkeys(codigos_operaciones)
+    )
 
     operacion_anterior = None
     operacion_siguiente = None
@@ -529,48 +479,72 @@ def ver_imagenes(request, codigo_proceso):
     numero_operacion = None
 
     if codigo_proceso in codigos_operaciones:
-        posicion = codigos_operaciones.index(codigo_proceso)
+
+        posicion = codigos_operaciones.index(
+            codigo_proceso
+        )
 
         if posicion > 0:
-            operacion_anterior = codigos_operaciones[posicion - 1]
+            operacion_anterior = (
+                codigos_operaciones[posicion - 1]
+            )
 
         if posicion < len(codigos_operaciones) - 1:
-            operacion_siguiente = codigos_operaciones[posicion + 1]
+            operacion_siguiente = (
+                codigos_operaciones[posicion + 1]
+            )
 
         numero_operacion = posicion + 1
 
-    claves_email = request.session.get(
-        "claves_solicitud_email", {}
-    )
+    # WhatsApp registrado.
 
-    clave_solicitud_email = claves_email.get(codigo_proceso)
-
-    if not clave_solicitud_email:
-        clave_solicitud_email = uuid4().hex
-
-        claves_email[codigo_proceso] = clave_solicitud_email
-
-        request.session["claves_solicitud_email"] = claves_email
-        request.session.modified = True    
-
-    # Comprobar que todos los paquetes tengan
-    # el mismo WhatsApp del cliente registrado.
     telefonos_registrados = {
         (paquete.whatsapp_destino or "").strip()
         for paquete in paquetes
     }
 
-    whatsapp_cliente_registrado = (
-        len(telefonos_registrados) == 1
-        and bool(next(iter(telefonos_registrados), ""))
+    whatsapp_cliente = ""
+
+    if len(telefonos_registrados) == 1:
+
+        whatsapp_cliente = next(
+            iter(telefonos_registrados),
+            "",
+        )
+
+    # Solicitud de WhatsApp recibida.
+
+    solicitud_whatsapp_recibida = (
+        venta is not None
+        and venta.evento_solicitud_id is not None
     )
 
-    # Generar el QR solamente cuando la operación
-    # esté cerrada y el cliente tenga WhatsApp registrado.
+    # Disponibilidad del QR WhatsApp.
+
+    puede_generar_qr = (
+        bool(whatsapp_cliente)
+        and not operacion_vencida
+        and (
+            (
+                venta_pendiente
+                and puede_modificar_venta
+            )
+            or (
+                venta_pagada
+                and operacion_cerrada
+                and not solicitud_whatsapp_recibida
+            )
+        )
+    )
+
     qr_whatsapp = None
 
-    if operacion_cerrada and whatsapp_cliente_registrado:
-        qr_whatsapp = generar_qr_whatsapp(codigo_proceso)
+    if puede_generar_qr:
+
+        qr_whatsapp = generar_qr_whatsapp(
+            codigo_proceso,
+            venta.version_autorizacion,
+        )
 
     return render(
         request,
@@ -578,15 +552,35 @@ def ver_imagenes(request, codigo_proceso):
         {
             "codigo_proceso": codigo_proceso,
             "imagenes": imagenes,
+
+            # Estado operativo.
             "operacion_cerrada": operacion_cerrada,
+            "operacion_cancelada": operacion_cancelada,
+            "operacion_error": operacion_error,
             "operacion_procesando": operacion_procesando,
             "operacion_lista": operacion_lista,
             "operacion_esperando": operacion_esperando,
+            "operacion_vencida": operacion_vencida,
+
+            # Navegación.
             "operacion_anterior": operacion_anterior,
             "operacion_siguiente": operacion_siguiente,
             "total_operaciones": total_operaciones,
             "numero_operacion": numero_operacion,
-            "clave_solicitud_email": clave_solicitud_email,
+
+            # Venta.
+            "venta": venta,
+            "venta_pendiente": venta_pendiente,
+            "venta_pagada": venta_pagada,
+            "venta_cancelada": venta_cancelada,
+            "puede_modificar_venta": puede_modificar_venta,
+
+            # WhatsApp.
+            "whatsapp_cliente": whatsapp_cliente,
+            "solicitud_whatsapp_recibida": (
+                solicitud_whatsapp_recibida
+            ),
+            "puede_generar_qr": puede_generar_qr,
             "qr_whatsapp": qr_whatsapp,
         },
     )
@@ -829,6 +823,190 @@ def historial_operaciones(request):
 @login_required
 @never_cache
 @require_GET
+def historial_ventas(request):
+
+    try:
+
+        ambito = obtener_ambito_ventas(
+            request.user,
+        )
+
+    except PermissionDenied:
+
+        messages.error(
+            request,
+            "No tiene autorización para consultar "
+            "el historial de ventas.",
+        )
+
+        return redirect("web:inicio")
+
+    es_sector = ambito.perfil == "SECTOR"
+
+    sector = None
+    unidad_venta = None
+    unidades_venta = UnidadVenta.objects.none()
+
+    if es_sector:
+
+        sector = Sector.objects.get(
+            pk=ambito.sector_id,
+        )
+
+        unidades_venta = (
+            UnidadVenta.objects
+            .filter(
+                sector_id=ambito.sector_id,
+            )
+            .order_by("nombre", "pk")
+        )
+
+    else:
+
+        unidad_venta = UnidadVenta.objects.get(
+            pk=ambito.unidad_venta_id,
+        )
+
+    # ======================================
+    # FILTROS DE CONSULTA
+    # ======================================
+
+    hoy = timezone.localdate()
+
+    filtros = {
+        "unidad_venta": (
+            request.GET.get(
+                "unidad_venta", "",
+            ).strip()
+            if es_sector
+            else ""
+        ),
+        "telefono": request.GET.get(
+            "telefono", "",
+        ).strip()[:25],
+        "estado": request.GET.get(
+            "estado", "",
+        ),
+        "fecha_desde": (
+            _obtener_fecha_filtro_operaciones(
+                request.GET.get(
+                    "fecha_desde",
+                    hoy.isoformat(),
+                )
+            )
+        ),
+        "fecha_hasta": (
+            _obtener_fecha_filtro_operaciones(
+                request.GET.get(
+                    "fecha_hasta",
+                    hoy.isoformat(),
+                )
+            )
+        ),
+    }
+
+    # ======================================
+    # CONSULTA DE VENTAS
+    # ======================================
+
+    try:
+
+        ventas = consultar_ventas(
+            usuario=request.user,
+            filtros=filtros,
+        )
+
+    except ValueError as exc:
+
+        messages.error(
+            request,
+            str(exc),
+        )
+
+        ventas = consultar_ventas(
+            usuario=request.user,
+        ).none()
+
+    if (
+        filtros["fecha_desde"]
+        and filtros["fecha_hasta"]
+        and filtros["fecha_desde"]
+        > filtros["fecha_hasta"]
+    ):
+
+        messages.error(
+            request,
+            "La fecha inicial no puede ser "
+            "posterior a la fecha final.",
+        )
+
+        ventas = ventas.none()
+
+    # ======================================
+    # TOTAL DE CREDITOS CONSUMIDOS
+    # ======================================
+
+    total_creditos = ventas.aggregate(
+        total=Sum(
+            "creditos_consumidos",
+            default=0,
+        ),
+    )["total"]
+
+    # ======================================
+    # PAGINACION
+    # ======================================
+
+    paginador = Paginator(
+        ventas,
+        25,
+    )
+
+    pagina = paginador.get_page(
+        request.GET.get("page"),
+    )
+
+    parametros = request.GET.copy()
+
+    parametros.pop("page", None)
+
+    if not es_sector:
+
+        parametros.pop(
+            "unidad_venta",
+            None,
+        )
+
+    # ======================================
+    # CONTEXTO
+    # ======================================
+
+    context = {
+        "ambito": ambito,
+        "es_sector": es_sector,
+        "sector": sector,
+        "unidad_venta": unidad_venta,
+        "unidades_venta": unidades_venta,
+        "ventas": pagina.object_list,
+        "pagina": pagina,
+        "total_registros": paginador.count,
+        "parametros": parametros.urlencode(),
+        "filtros": filtros,
+        "estados_venta": (
+            VentaFotografias.EstadoVenta.choices
+        ),
+        "total_creditos": total_creditos,
+    }
+
+    return render(
+        request,
+        "web/historial_ventas.html",
+        context,
+    )
+
+@login_required
+@never_cache
+@require_GET
 def operacion_detalle(request, codigo_proceso):
     """
     Consulta administrativa de una operación.
@@ -956,3 +1134,78 @@ def detalle_intento_entrega(request, intento_id):
             "puede_revisar": puede_revisar,
         },
     )
+
+@login_required
+@never_cache
+def caja(request):
+
+    unidad_venta = obtener_unidad_venta_operativa(
+        request.user
+    )
+
+    if unidad_venta is None:
+        raise PermissionDenied(
+            "El usuario no tiene acceso a Caja."
+        )
+
+    telefono = request.GET.get(
+        "telefono", ""
+    ).strip()
+
+    busqueda_realizada = "telefono" in request.GET
+
+    ventas = []
+    error_busqueda = None
+
+    if busqueda_realizada:
+
+        try:
+
+            ventas = buscar_ventas_pendientes(
+                usuario=request.user,
+                telefono=telefono,
+            )
+
+        except ValueError as exc:
+
+            error_busqueda = str(exc)
+
+    return render(
+        request,
+        "web/caja.html",
+        {
+            "unidad_venta": unidad_venta,
+            "telefono": telefono,
+            "ventas": ventas,
+            "busqueda_realizada": busqueda_realizada,
+            "error_busqueda": error_busqueda,
+        },
+    )
+
+@login_required
+@never_cache
+@require_POST
+def confirmar_pago(request, codigo_proceso):
+
+    try:
+
+        confirmar_pago_venta(
+            usuario=request.user,
+            codigo_proceso=codigo_proceso,
+        )
+
+    except ValueError as exc:
+
+        messages.error(
+            request,
+            str(exc),
+        )
+
+    else:
+
+        messages.success(
+            request,
+            "Pago confirmado correctamente.",
+        )
+
+    return redirect("web:caja")

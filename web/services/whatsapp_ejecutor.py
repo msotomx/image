@@ -4,6 +4,12 @@ from web.models import IntentoEntrega, IntentoEntregaImagen
 from web.services.intentos_entrega import iniciar_intento_entrega
 from web.services.intentos_entrega import registrar_error_entrega
 from web.services.whatsapp_entrega import enviar_fotografia_whatsapp
+from web.services.whatsapp_autorizacion import (
+    validar_entrega_whatsapp_autorizada,
+)
+from web.services.intentos_entrega import (
+    rechazar_intento_entrega_pendiente,
+)
 
 
 def ejecutar_solicitud_whatsapp(
@@ -18,7 +24,6 @@ def ejecutar_solicitud_whatsapp(
     y no consume créditos.
     """
 
-    # Bloquear envíos reales mientras no estén autorizados.
     if not settings.WHATSAPP_ENVIO_HABILITADO:
         raise RuntimeError(
             "El envío real de WhatsApp está deshabilitado."
@@ -28,27 +33,63 @@ def ejecutar_solicitud_whatsapp(
         raise ValueError(
             "Faltan credenciales de Meta WhatsApp."
         )
-    
+
+    resultado_omitido = {
+        "iniciado": False,
+        "fotografias": 0,
+        "aceptadas": 0,
+        "fallidas": 0,
+    }
+
     intento = IntentoEntrega.objects.get(pk=intento_id)
 
     if intento.canal != IntentoEntrega.Canal.WHATSAPP:
-        raise ValueError("El intento no corresponde a WhatsApp.")
+        raise ValueError(
+            "El intento no corresponde a WhatsApp."
+        )
+
+    if intento.estado != IntentoEntrega.Estado.PENDIENTE:
+        return resultado_omitido
 
     cantidad = IntentoEntregaImagen.objects.filter(
         intento=intento,
     ).count()
 
     if cantidad == 0:
-        raise ValueError("El intento no tiene fotografías preparadas.")
+        rechazar_intento_entrega_pendiente(
+            clave_idempotencia=intento.clave_idempotencia,
+            mensaje_error=(
+                "El intento no tiene fotografías preparadas."
+            ),
+        )
 
-    # Solo un ejecutor puede iniciar esta solicitud.
-    if not iniciar_intento_entrega(intento.clave_idempotencia):
-        return {
-            "iniciado": False,
-            "fotografias": 0,
-            "aceptadas": 0,
-            "fallidas": 0,
-        }
+        return resultado_omitido
+
+    with transaction.atomic():
+
+        try:
+            validar_entrega_whatsapp_autorizada(
+                codigo_proceso=intento.codigo_proceso,
+                destinatario=intento.destinatario,
+            )
+
+        except ValueError as error:
+
+            rechazar_intento_entrega_pendiente(
+                clave_idempotencia=intento.clave_idempotencia,
+                mensaje_error=str(error),
+            )
+
+            iniciado = False
+
+        else:
+
+            iniciado = iniciar_intento_entrega(
+                intento.clave_idempotencia,
+            )
+
+    if not iniciado:
+        return resultado_omitido
 
     pendientes = list(
         IntentoEntregaImagen.objects.filter(
@@ -61,6 +102,7 @@ def ejecutar_solicitud_whatsapp(
     fallidas = 0
 
     for entrega_imagen_id in pendientes:
+
         meta_message_id = enviar_fotografia_whatsapp(
             entrega_imagen_id=entrega_imagen_id,
             access_token=access_token,
@@ -71,8 +113,7 @@ def ejecutar_solicitud_whatsapp(
             aceptadas += 1
         else:
             fallidas += 1
-    
-    # Cerrar el intento si terminó con fotografías fallidas.
+
     cerrar_intento_whatsapp_con_errores(intento_id)
 
     return {

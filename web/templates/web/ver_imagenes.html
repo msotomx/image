@@ -1,4 +1,3 @@
-
 {% extends "web/base.html" %}
 
 {% block title %}Imágenes procesadas | IMAGE ENGINE{% endblock %}
@@ -20,7 +19,19 @@
         </a>
     </div>
 
-    {% if operacion_esperando or operacion_procesando %}
+    {% if operacion_cancelada or venta_cancelada %}
+
+        <div class="alert alert-warning">
+            Esta operación está cancelada.
+        </div>
+
+    {% elif operacion_error %}
+
+        <div class="alert alert-danger">
+            La operación presenta una incidencia de procesamiento.
+        </div>
+
+    {% elif operacion_esperando or operacion_procesando %}
 
         <div class="card shadow-sm">
             <div class="card-body text-center py-5">
@@ -59,220 +70,278 @@
             }, 10000);
         </script>
 
-    {% elif imagenes %}
+    {% elif operacion_vencida %}
 
-        <div class="alert alert-info">
-            Se generaron {{ imagenes|length }} imágenes
-            con diferentes fondos.
-        </div>
+        <div class="alert alert-warning">
 
-        {% if not operacion_cerrada %}
-            <form method="post">
-                {% csrf_token %}
-        {% endif %}
+            {% if venta_pagada %}
 
-        <div class="d-flex align-items-center justify-content-center gap-3 mb-3">
+                <strong>Pago confirmado.</strong>
 
-            {% if operacion_anterior %}
-                <a href="{% url 'web:ver_imagenes' operacion_anterior %}"
-                class="btn btn-outline-primary rounded-circle carrusel-flecha"
-                aria-label="Operación anterior">
-                    &larr;
-                </a>
+                <div>
+                    El plazo de conservación de las
+                    fotografías ha vencido.
+                </div>
+
             {% else %}
-                <button class="btn btn-outline-secondary rounded-circle carrusel-flecha"
-                        disabled>
-                    &larr;
-                </button>
+
+                El plazo para concluir esta operación
+                ha vencido.
+
             {% endif %}
 
-            <div class="text-center">
-                <span class="fw-semibold">
-                    Operación {{ numero_operacion }} de {{ total_operaciones }}
-                </span>
-                <div class="small text-muted">
-                    {{ imagenes|length }} fotografías
+        </div>
+
+    {% else %}
+
+        {% if venta_pagada %}
+
+            <div class="alert alert-success">
+                <strong>Pago confirmado.</strong>
+
+                <div>
+                    La selección de fotografías y el teléfono
+                    del cliente ya no pueden modificarse.
+                </div>
+
+                {% if whatsapp_cliente %}
+                    <div class="mt-2">
+                        WhatsApp: {{ whatsapp_cliente }}
+                    </div>
+                {% endif %}
+            </div>
+
+        {% elif venta_pendiente %}
+
+            <div class="alert alert-warning">
+                <strong>Pendiente de pago.</strong>
+
+                <div>
+                    Puedes modificar la selección de fotografías
+                    y el teléfono antes de confirmar el pago.
                 </div>
             </div>
 
-            {% if operacion_siguiente %}
-                <a href="{% url 'web:ver_imagenes' operacion_siguiente %}"
-                class="btn btn-outline-primary rounded-circle carrusel-flecha"
-                aria-label="Siguiente operación">
-                    &rarr;
-                </a>
-            {% else %}
-                <button class="btn btn-outline-secondary rounded-circle carrusel-flecha"
-                        disabled>
-                    &rarr;
-                </button>
+        {% elif operacion_cerrada %}
+
+            <div class="alert alert-success">
+                Esta operación está cerrada.
+            </div>
+
+        {% endif %}
+
+        {% if imagenes %}
+
+            <div class="alert alert-info">
+                Se generaron {{ imagenes|length }} imágenes
+                con diferentes fondos.
+            </div>
+
+            {% if puede_modificar_venta %}
+
+                <form method="post" id="form-venta">
+
+                    {% csrf_token %}
+
+                    <input
+                        type="hidden"
+                        name="accion"
+                        value="registrar_venta_pendiente"
+                    >
+
             {% endif %}
 
-        </div>
+            {% if numero_operacion %}
 
-        <div class="row g-4">
+                <div class="d-flex align-items-center justify-content-center gap-3 mb-3">
 
-            {% for imagen in imagenes %}
+                    {% if operacion_anterior %}
 
-                <div class="col-md-6 col-lg-4">
+                        <a href="{% url 'web:ver_imagenes' operacion_anterior %}"
+                           class="btn btn-outline-primary rounded-circle carrusel-flecha"
+                           aria-label="Operación anterior">
+                            &larr;
+                        </a>
 
-                    <div class="card h-100 shadow-sm imagen-card"
-                        {% if not operacion_cerrada %}
-                        data-checkbox="imagen_{{ imagen.id }}"
-                        role="button"
-                        tabindex="0"
-                        aria-pressed="false"
-                        {% endif %}>
+                    {% else %}
 
-                        <img
-                            src="{{ imagen.imagen_procesada.url }}"
-                            class="card-img-top"
-                            alt="Imagen {{ imagen.codigo_imagen }}"
-                            style="height: 300px; object-fit: contain;"
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary rounded-circle carrusel-flecha"
+                            disabled>
+                            &larr;
+                        </button>
+
+                    {% endif %}
+
+                    <div class="text-center">
+
+                        <span class="fw-semibold">
+                            Operación {{ numero_operacion }}
+                            de {{ total_operaciones }}
+                        </span>
+
+                        <div class="small text-muted">
+                            {{ imagenes|length }} fotografías
+                        </div>
+
+                    </div>
+
+                    {% if operacion_siguiente %}
+
+                        <a href="{% url 'web:ver_imagenes' operacion_siguiente %}"
+                           class="btn btn-outline-primary rounded-circle carrusel-flecha"
+                           aria-label="Siguiente operación">
+                            &rarr;
+                        </a>
+
+                    {% else %}
+
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary rounded-circle carrusel-flecha"
+                            disabled>
+                            &rarr;
+                        </button>
+
+                    {% endif %}
+
+                </div>
+
+            {% endif %}
+
+            <div class="row g-4">
+
+                {% for imagen in imagenes %}
+
+                    <div class="col-md-6 col-lg-4">
+
+                        <div
+                            class="card h-100 shadow-sm imagen-card{% if imagen.seleccionada %} seleccionada{% endif %}"
+
+                            {% if puede_modificar_venta and imagen.imagen_procesada %}
+                                data-checkbox="imagen_{{ imagen.id }}"
+                                role="button"
+                                tabindex="0"
+                                aria-pressed="{{ imagen.seleccionada|yesno:'true,false' }}"
+                            {% endif %}
                         >
 
-                        <div class="card-body">
+                            {% if imagen.imagen_procesada %}
 
-                            <h6 class="card-title">
-                                Imagen {{ forloop.counter }}
-                            </h6>
-
-                            <p class="text-muted small">
-                                Fondo: {{ imagen.fondo.codigo_fondo }}
-                            </p>
-
-                            {% if operacion_cerrada %}
-
-                                {% if imagen.seleccionada %}
-                                    <span class="badge bg-success mb-3">
-                                        Imagen seleccionada
-                                    </span>
-                                {% else %}
-                                    <span class="badge bg-secondary mb-3">
-                                        No seleccionada
-                                    </span>
-                                {% endif %}
+                                <img
+                                    src="{{ imagen.imagen_procesada.url }}"
+                                    class="card-img-top"
+                                    alt="Imagen {{ imagen.codigo_imagen }}"
+                                    style="height: 300px; object-fit: contain;"
+                                >
 
                             {% else %}
 
-                                <input
-                                    type="checkbox"
-                                    name="imagenes_ids"
-                                    value="{{ imagen.id }}"
-                                    id="imagen_{{ imagen.id }}"
-                                    class="imagen-checkbox visually-hidden"
+                                <div
+                                    class="d-flex align-items-center justify-content-center bg-light text-muted"
+                                    style="height: 300px;"
                                 >
-
-                                <p class="text-muted small mb-2 seleccion-indicador">
-                                    Haz clic en la fotografía para seleccionarla
-                                </p>
+                                    Fotografía no disponible
+                                </div>
 
                             {% endif %}
 
-                            <a
-                                href="{{ imagen.imagen_procesada.url }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="btn btn-outline-primary btn-sm"
-                            >
-                                Ver imagen completa
-                            </a>
+                            <div class="card-body">
+
+                                <h6 class="card-title">
+                                    Imagen {{ forloop.counter }}
+                                </h6>
+
+                                <p class="text-muted small">
+                                    Fondo: {{ imagen.fondo.codigo_fondo }}
+                                </p>
+
+                                {% if puede_modificar_venta and imagen.imagen_procesada %}
+
+                                    <input
+                                        type="checkbox"
+                                        name="imagenes_ids"
+                                        value="{{ imagen.id }}"
+                                        id="imagen_{{ imagen.id }}"
+                                        class="imagen-checkbox visually-hidden"
+                                        tabindex="-1"
+                                        {% if imagen.seleccionada %}checked{% endif %}
+                                    >
+
+                                    <p class="text-muted small mb-2 seleccion-indicador">
+
+                                        {% if imagen.seleccionada %}
+                                            ✓ Imagen seleccionada
+                                        {% else %}
+                                            Haz clic en la fotografía para seleccionarla
+                                        {% endif %}
+
+                                    </p>
+
+                                {% else %}
+
+                                    {% if imagen.seleccionada %}
+
+                                        <span class="badge bg-success mb-3">
+                                            Imagen seleccionada
+                                        </span>
+
+                                    {% else %}
+
+                                        <span class="badge bg-secondary mb-3">
+                                            No seleccionada
+                                        </span>
+
+                                    {% endif %}
+
+                                {% endif %}
+
+                                {% if imagen.imagen_procesada %}
+
+                                    <a
+                                        href="{{ imagen.imagen_procesada.url }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="btn btn-outline-primary btn-sm"
+                                    >
+                                        Ver imagen completa
+                                    </a>
+
+                                {% endif %}
+
+                            </div>
 
                         </div>
+
                     </div>
-                </div>
 
-            {% endfor %}
-
-        </div>
-
-        {% if not operacion_cerrada %}
-
-            <div class="mt-4 border-top pt-4">
-
-                <p class="text-muted">
-                    Selecciona entre 1 y 6 imágenes.
-                    Se consume 1 crédito por cada grupo
-                    de hasta 3 imágenes.
-                </p>
-
-                <button type="submit" class="btn btn-primary">
-                    Confirmar imágenes seleccionadas
-                </button>
+                {% endfor %}
 
             </div>
 
-            </form>
+            {% if puede_modificar_venta %}
 
-        {% else %}
+                <div class="card shadow-sm mt-4">
 
-            <div class="alert alert-success mt-4">
-                Esta operación está cerrada.
-                Las imágenes seleccionadas quedaron registradas
-                y los créditos correspondientes fueron consumidos.
-            </div>
+                    <div class="card-body">
 
-            <div class="card shadow-sm mt-4">
-                <div class="card-body">
+                        <h5 class="card-title">
+                            Selección y WhatsApp del cliente
+                        </h5>
 
-                    <h5 class="card-title">
-                        Enviar fotografías por correo
-                    </h5>
+                        <p class="text-muted">
+                            Selecciona las fotografías que desea
+                            recibir el cliente.
+                        </p>
 
-                    <p class="text-muted">
-                        Envía o reenvía las fotografías seleccionadas
-                        al correo registrado para esta operación.
-                        No se consumirán créditos adicionales.
-                    </p>
-
-                    <form method="post">
-                        {% csrf_token %}
-
-                        <input
-                            type="hidden"
-                            name="accion"
-                            value="enviar_email"
-                        >
-                        <input
-                            type="hidden"
-                            name="clave_solicitud"
-                            value="{{ clave_solicitud_email }}"
-                        >
-                        <button
-                            type="submit"
-                            class="btn btn-success"
-                        >
-                            Enviar fotografías por email
-                        </button>
-
-                    </form>
-
-                </div>
-            </div>
-
-            <div class="card shadow-sm mt-4">
-                <div class="card-body">
-
-                    <h5 class="card-title">
-                        WhatsApp del cliente
-                    </h5>
-
-                    <p class="text-muted">
-                        Después de seleccionar las fotografías,
-                        registra el número de WhatsApp del cliente
-                        que las recibirá.
-                    </p>
-
-                    <form method="post">
-                        {% csrf_token %}
-
-                        <input
-                            type="hidden"
-                            name="accion"
-                            value="registrar_whatsapp_cliente"
-                        >
+                        <p class="fw-semibold">
+                            Fotografías seleccionadas:
+                            <span id="total-seleccionadas">0</span>
+                        </p>
 
                         <div class="mb-3">
+
                             <label
                                 for="whatsapp_cliente"
                                 class="form-label"
@@ -285,6 +354,7 @@
                                 class="form-control"
                                 id="whatsapp_cliente"
                                 name="whatsapp_cliente"
+                                value="{{ whatsapp_cliente }}"
                                 placeholder="656 123 4567"
                                 autocomplete="tel"
                                 inputmode="tel"
@@ -293,61 +363,161 @@
                             >
 
                             <div class="form-text">
-                                Ingresa un número mexicano de 10 dígitos.
-                                Las fotografías se enviarán exclusivamente
-                                a este número.
+                                Ingresa el número mexicano de WhatsApp
+                                del cliente. Las fotografías se enviarán
+                                exclusivamente a este número.
                             </div>
+
                         </div>
 
                         <button
                             type="submit"
-                            class="btn btn-success"
+                            id="btn-guardar-venta"
+                            class="btn btn-primary"
                         >
-                            Registrar WhatsApp del cliente
+                            Guardar selección y teléfono
                         </button>
 
-                    </form>
-
-                </div>
-            </div>            
-
-            {% if qr_whatsapp %}
-                <div class="card shadow-sm mt-4">
-                    <div class="card-body text-center">
-
-                        <h5 class="card-title">
-                            Recibir fotografías por WhatsApp
-                        </h5>
-
-                        <p class="text-muted">
-                            Solicita al cliente escanear este código QR
-                            con su teléfono y enviar el mensaje
-                            que aparecerá en WhatsApp.
-                        </p>
-
-                        <img
-                            src="data:image/png;base64,{{ qr_whatsapp }}"
-                            alt="Código QR para recibir fotografías por WhatsApp"
-                            class="img-fluid"
-                            style="max-width: 280px;"
-                        >
-
-                        <p class="small text-muted mt-3 mb-0">
-                            El código tiene una vigencia de 15 minutos.
-                        </p>
-
                     </div>
+
                 </div>
+
+                </form>
+
             {% endif %}
-            
+
+        {% else %}
+
+            <div class="alert alert-warning">
+                No hay imágenes procesadas disponibles
+                para esta operación.
+            </div>
+
         {% endif %}
 
-    {% else %}
+        {% if venta_pagada %}
 
-        <div class="alert alert-warning">
-            No hay imágenes procesadas disponibles
-            para esta operación.
-        </div>
+            <div class="card shadow-sm mt-4">
+
+                <div class="card-body">
+
+                    <h5 class="card-title">
+                        Entrega por WhatsApp
+                    </h5>
+
+                    {% if solicitud_whatsapp_recibida %}
+
+                        <p class="text-success mb-0">
+                            Solicitud de WhatsApp recibida.
+                        </p>
+
+                    {% else %}
+
+                        <p class="text-muted mb-0">
+                            Esperando la solicitud de WhatsApp
+                            del cliente.
+                        </p>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+        {% endif %}
+
+        {% if qr_whatsapp %}
+
+            <div class="card shadow-sm mt-4" id="card-qr-whatsapp">
+
+                <div class="card-body text-center">
+
+                    <h5 class="card-title">
+                        Recibir fotografías por WhatsApp
+                    </h5>
+
+                    <p class="text-muted">
+                        Solicita al cliente escanear este código QR
+                        con su teléfono y enviar el mensaje
+                        que aparecerá en WhatsApp.
+                    </p>
+
+                    <p class="fw-semibold">
+                        WhatsApp registrado: {{ whatsapp_cliente }}
+                    </p>
+
+                    <img
+                        src="data:image/png;base64,{{ qr_whatsapp }}"
+                        alt="Código QR para recibir fotografías por WhatsApp"
+                        class="img-fluid"
+                        style="max-width: 280px;"
+                    >
+                    {% if solicitud_whatsapp_recibida %}
+
+                        <div class="alert alert-success mt-3">
+
+                            Solicitud de WhatsApp recibida.
+
+                            {% if venta_pendiente %}
+                                <div class="fw-semibold mt-2">
+                                    Pase a Caja para realizar su pago.
+                                </div>
+                            {% endif %}
+
+                        </div>
+
+                    {% else %}
+
+                        <div class="alert alert-info mt-3">
+                            Esperando la solicitud de WhatsApp
+                            del cliente.
+                        </div>
+
+                    {% endif %}
+
+                    <p class="fw-semibold">
+
+                        {% if venta_pagada %}
+
+                            Las fotografías se enviarán automáticamente
+                            al recibir la solicitud de WhatsApp.
+
+                        {% else %}
+
+                            Las fotografías se enviarán automáticamente
+                            después de confirmar el pago y recibir
+                            la solicitud de WhatsApp.
+
+                        {% endif %}
+
+                    </p>
+
+                    <p class="small text-muted mb-2">
+                        El código QR tiene una vigencia de 120 minutos,
+                        sin exceder el plazo de la operación.
+                    </p>
+
+                    <a
+                        href="{% url 'web:ver_imagenes' codigo_proceso %}"
+                        class="btn btn-outline-secondary btn-sm"
+                    >
+                        Actualizar código QR y estado
+                    </a>
+
+                </div>
+
+            </div>
+
+            <div
+                class="alert alert-warning mt-4 d-none"
+                id="aviso-qr-pendiente"
+            >
+                La selección o el teléfono fueron modificados.
+                Guarda los cambios para obtener el código QR
+                correspondiente.
+            </div>
+
+        {% endif %}
 
     {% endif %}
 
@@ -368,7 +538,7 @@
 
     .imagen-card.seleccionada {
         background-color: #d1e7dd;
-        border-color: #198754;
+        border: 3px solid #198754;
         box-shadow: 0 0 0 2px rgba(25, 135, 84, 0.15);
     }
 
@@ -381,6 +551,7 @@
         outline: 3px solid #0d6efd;
         outline-offset: 3px;
     }
+
     .carrusel-flecha {
         width: 46px;
         height: 46px;
@@ -391,13 +562,92 @@
         font-weight: bold;
         flex-shrink: 0;
     }
-
 </style>
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
-    document.querySelectorAll(".imagen-card[data-checkbox]")
+    const formulario = document.getElementById("form-venta");
+
+    if (!formulario) {
+        return;
+    }
+
+    const checkboxes = Array.from(
+        formulario.querySelectorAll(".imagen-checkbox")
+    );
+
+    const telefono = document.getElementById(
+        "whatsapp_cliente"
+    );
+
+    const contador = document.getElementById(
+        "total-seleccionadas"
+    );
+
+    const botonGuardar = document.getElementById(
+        "btn-guardar-venta"
+    );
+
+    const cardQR = document.getElementById(
+        "card-qr-whatsapp"
+    );
+
+    const avisoQR = document.getElementById(
+        "aviso-qr-pendiente"
+    );
+
+    function obtenerSeleccion() {
+
+        return checkboxes
+            .filter(function (checkbox) {
+                return checkbox.checked;
+            })
+            .map(function (checkbox) {
+                return checkbox.value;
+            })
+            .sort()
+            .join(",");
+    }
+
+    const seleccionInicial = obtenerSeleccion();
+    const telefonoInicial = telefono.value.trim();
+
+    function actualizarFormulario() {
+
+        const cantidad = checkboxes.filter(
+            function (checkbox) {
+                return checkbox.checked;
+            }
+        ).length;
+
+        contador.textContent = cantidad;
+
+        botonGuardar.disabled = (
+            cantidad === 0
+            || telefono.value.trim() === ""
+        );
+
+        const hayCambios = (
+            obtenerSeleccion() !== seleccionInicial
+            || telefono.value.trim() !== telefonoInicial
+        );
+
+        if (cardQR && avisoQR) {
+
+            cardQR.classList.toggle(
+                "d-none",
+                hayCambios
+            );
+
+            avisoQR.classList.toggle(
+                "d-none",
+                !hayCambios
+            );
+        }
+    }
+
+    formulario.querySelectorAll(".imagen-card[data-checkbox]")
         .forEach(function (card) {
 
             const checkbox = document.getElementById(
@@ -409,6 +659,7 @@ document.addEventListener("DOMContentLoaded", function () {
             );
 
             function actualizarSeleccion() {
+
                 card.classList.toggle(
                     "seleccionada",
                     checkbox.checked
@@ -422,15 +673,18 @@ document.addEventListener("DOMContentLoaded", function () {
                 indicador.textContent = checkbox.checked
                     ? "✓ Imagen seleccionada"
                     : "Haz clic en la fotografía para seleccionarla";
+
+                actualizarFormulario();
             }
 
             card.addEventListener("click", function (event) {
 
-                if (event.target.closest("a, button")) {
+                if (event.target.closest("a, button, input")) {
                     return;
                 }
 
                 checkbox.checked = !checkbox.checked;
+
                 actualizarSeleccion();
             });
 
@@ -441,13 +695,30 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
 
                 if (event.key === "Enter" || event.key === " ") {
+
                     event.preventDefault();
+
                     checkbox.checked = !checkbox.checked;
+
                     actualizarSeleccion();
                 }
             });
 
+            checkbox.addEventListener(
+                "change",
+                actualizarSeleccion
+            );
+
+            actualizarSeleccion();
+
         });
+
+    telefono.addEventListener(
+        "input",
+        actualizarFormulario
+    );
+
+    actualizarFormulario();
 
 });
 </script>

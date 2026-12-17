@@ -202,9 +202,19 @@ def identificar_operaciones_para_limpieza(
 
     paquetes_con_fecha = (
         PaqueteImagen.objects.annotate(
-            fecha_conservacion=Coalesce(
-                Subquery(intento_cancelado),
-                "fecha_fin_proceso",
+            fecha_conservacion=Case(
+                When(
+                    estado=PaqueteImagen.EstadoPaquete.CERRADO,
+                    then=Coalesce(
+                        "fecha_cierre",
+                        "fecha_fin_proceso",
+                    ),
+                ),
+                default=Coalesce(
+                    Subquery(intento_cancelado),
+                    "fecha_fin_proceso",
+                ),
+                output_field=DateTimeField(),
             ),
         )
     )
@@ -510,10 +520,16 @@ def eliminar_archivos_operacion(
         )
 
     for paquete in paquetes:
-        fecha_referencia = (
-            fecha_fin_intento_cancelado
-            or paquete.fecha_fin_proceso
-        )
+        if paquete.estado == PaqueteImagen.EstadoPaquete.CERRADO:
+            fecha_referencia = (
+                paquete.fecha_cierre
+                or paquete.fecha_fin_proceso
+            )
+        else:
+            fecha_referencia = (
+                fecha_fin_intento_cancelado
+                or paquete.fecha_fin_proceso
+            )
 
         if (
             fecha_referencia is None

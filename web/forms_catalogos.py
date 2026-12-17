@@ -772,6 +772,7 @@ class CuentaAccesoForm(forms.Form):
                 "autocomplete": "off",
                 "autocapitalize": "none",
                 "spellcheck": "false",
+                "oninput": "this.value = this.value.toLowerCase();",
             }
         ),
     )
@@ -812,7 +813,7 @@ class CuentaAccesoForm(forms.Form):
 
     def clean_username(self):
 
-        username = self.cleaned_data["username"].strip()
+        username = self.cleaned_data["username"].strip().lower()
 
         User = get_user_model()
 

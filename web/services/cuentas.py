@@ -29,7 +29,7 @@ def _crear_cuenta(
 
     username = User.normalize_username(
         username.strip()
-    )
+    ).lower()
 
     email = User.objects.normalize_email(
         email.strip()

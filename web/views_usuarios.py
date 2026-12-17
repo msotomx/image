@@ -32,6 +32,8 @@ def usuarios_lista(request):
 
     q = request.GET.get("q", "").strip()
 
+    ciudad = request.GET.get("ciudad", "").strip()
+
     perfil = request.GET.get("perfil", "")
 
     activo = request.GET.get("activo", "")
@@ -47,8 +49,14 @@ def usuarios_lista(request):
     usuarios = consultar_usuarios(
         usuario=request.user,
         q=q,
+        ciudad=ciudad,
         perfil=perfil,
         activo=activo,
+    )
+
+    ciudades = Ciudad.objects.order_by(
+        "nombre",
+        "pk",
     )
 
     paginator = Paginator(usuarios, 25)
@@ -65,6 +73,8 @@ def usuarios_lista(request):
         "titulo": "Usuarios del sistema",
         "page_obj": page_obj,
         "q": q,
+        "ciudad": ciudad,
+        "ciudades": ciudades,
         "perfil": perfil,
         "activo": activo,
         "perfiles": PERFILES_USUARIO,

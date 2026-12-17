@@ -1,0 +1,394 @@
+{% extends "web/base.html" %}
+
+{% block title %}Historial de ventas | IMAGE ENGINE{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+
+        <div>
+            <h3>Historial de ventas</h3>
+
+            <p class="text-muted mb-0">
+                {% if es_sector %}
+                    Sector: {{ sector.nombre }}
+                {% else %}
+                    Unidad de Venta: {{ unidad_venta.nombre }}
+                {% endif %}
+            </p>            
+
+        </div>
+
+        <a href="{% url 'web:inicio' %}"
+           class="btn btn-outline-secondary">
+            Volver al inicio
+        </a>
+
+    </div>
+
+    <!-- Filtros de consulta -->
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <form method="get">
+
+                <div class="row g-3">
+
+                    <!-- nuevo -->
+                    {% if es_sector %}
+
+                        <div class="col-md-3">
+
+                            <label for="unidad_venta" class="form-label">
+                                Unidad de Venta
+                            </label>
+
+                            <select
+                                name="unidad_venta"
+                                id="unidad_venta"
+                                class="form-select"
+                            >
+                                <option value="">Todas</option>
+
+                                {% for unidad in unidades_venta %}
+
+                                    <option
+                                        value="{{ unidad.pk }}"
+                                        {% if filtros.unidad_venta == unidad.pk|stringformat:"s" %}
+                                            selected
+                                        {% endif %}
+                                    >
+                                        {{ unidad.nombre }}
+                                    </option>
+
+                                {% endfor %}
+
+                            </select>
+
+                        </div>
+
+                    {% endif %}
+
+                    <div class="col-md-3">
+
+                        <label for="id_telefono"
+                               class="form-label">
+                            Teléfono WhatsApp
+                        </label>
+
+                        <input type="tel"
+                               name="telefono"
+                               id="id_telefono"
+                               class="form-control"
+                               maxlength="25"
+                               placeholder="Número de teléfono"
+                               value="{{ filtros.telefono }}">
+
+                    </div>
+
+                    <div class="col-md-3">
+
+                        <label for="id_estado"
+                               class="form-label">
+                            Estado de venta
+                        </label>
+
+                        <select name="estado"
+                                id="id_estado"
+                                class="form-select">
+
+                            <option value="">Todos</option>
+
+                            {% for valor, etiqueta in estados_venta %}
+
+                                <option value="{{ valor }}"
+                                    {% if filtros.estado == valor %}selected{% endif %}>
+                                    {{ etiqueta }}
+                                </option>
+
+                            {% endfor %}
+
+                        </select>
+
+                    </div>
+
+                    <div class="col-md-3">
+
+                        <label for="id_fecha_desde"
+                               class="form-label">
+                            Fecha desde
+                        </label>
+
+                        <input type="date"
+                               name="fecha_desde"
+                               id="id_fecha_desde"
+                               class="form-control"
+                               value="{{ filtros.fecha_desde|date:'Y-m-d' }}">
+
+                    </div>
+
+                    <div class="col-md-3">
+
+                        <label for="id_fecha_hasta"
+                               class="form-label">
+                            Fecha hasta
+                        </label>
+
+                        <input type="date"
+                               name="fecha_hasta"
+                               id="id_fecha_hasta"
+                               class="form-control"
+                               value="{{ filtros.fecha_hasta|date:'Y-m-d' }}">
+
+                    </div>
+
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mt-3">
+
+                    <button type="submit"
+                            class="btn btn-primary">
+                        Buscar
+                    </button>
+
+                    <a href="{% url 'web:historial_ventas' %}"
+                       class="btn btn-outline-secondary">
+                        Limpiar filtros
+                    </a>
+
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+    <!-- Resultados de consulta -->
+
+    <div class="d-flex flex-wrap gap-4 mb-3 text-muted">
+
+        <div>
+            Total de ventas:
+            <strong>{{ total_registros }}</strong>
+        </div>
+
+        <div>
+            Total de créditos consumidos:
+            <strong>{{ total_creditos }}</strong>
+        </div>
+
+    </div>
+
+    {% if ventas %}
+
+        <div class="card shadow-sm">
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle mb-0">
+
+                    <thead class="table-light">
+
+                        <tr>
+                            <th>Operación</th>
+                            {% if es_sector %}
+                                <th>Unidad de Venta</th>
+                            {% endif %}
+                            <th>Fecha de registro</th>
+                            <th>WhatsApp</th>
+                            <th class="text-center">Fotografías</th>
+                            <th class="text-center">Créditos</th>
+                            <th>Estado</th>                            
+                            <th>Fecha de pago</th>
+                            {% if not es_sector %}
+                                <th>Acción</th>
+                            {% endif %}                            
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        {% for venta in ventas %}
+
+                            <tr>
+
+                                <td>
+                                    <small>
+                                        {{ venta.codigo_proceso }}
+                                    </small>
+                                </td>
+                                {% if es_sector %}
+                                    <td>{{ venta.unidad_venta.nombre }}</td>
+                                {% endif %}
+                                <td>
+
+                                    {{ venta.fecha_creacion|date:"d/m/Y" }}
+
+                                    <div class="small text-muted">
+                                        {{ venta.fecha_creacion|date:"H:i" }}
+                                    </div>
+
+                                </td>
+
+                                <td>
+                                    {{ venta.telefono_whatsapp|default:"—" }}
+                                </td>
+
+                                <td class="text-center">
+                                    {{ venta.total_fotografias }}
+                                </td>
+
+                                <td class="text-center">
+                                    {{ venta.creditos_consumidos }}
+                                </td>                                
+
+                                <td>
+
+                                    {% if venta.estado == "PAGADO" %}
+
+                                        <span class="badge bg-success">
+                                            Pagada
+                                        </span>
+
+                                    {% elif venta.estado == "PENDIENTE" %}
+
+                                        <span class="badge bg-warning text-dark">
+                                            Pendiente de pago
+                                        </span>
+
+                                    {% elif venta.estado == "CANCELADO" %}
+
+                                        <span class="badge bg-dark">
+                                            Cancelada
+                                        </span>
+
+                                    {% else %}
+
+                                        <span class="badge bg-secondary">
+                                            {{ venta.get_estado_display }}
+                                        </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                                <td>
+
+                                    {% if venta.fecha_pago %}
+
+                                        {{ venta.fecha_pago|date:"d/m/Y" }}
+
+                                        <div class="small text-muted">
+                                            {{ venta.fecha_pago|date:"H:i" }}
+                                        </div>
+
+                                    {% else %}
+
+                                        <span class="text-muted">—</span>
+
+                                    {% endif %}
+
+                                </td>
+
+                                {% if not es_sector %}
+
+                                    <td>
+                                        <a
+                                            href="{% url 'web:ver_imagenes' venta.codigo_proceso %}"
+                                            class="btn btn-sm btn-outline-primary"
+                                        >
+                                            Ver imágenes
+                                        </a>
+                                    </td>
+
+                                {% endif %}
+
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+        <!-- Paginación -->
+
+        {% if pagina.has_other_pages %}
+
+            <nav class="mt-4"
+                 aria-label="Paginación de ventas">
+
+                <ul class="pagination justify-content-center flex-wrap">
+
+                    {% if pagina.has_previous %}
+
+                        <li class="page-item">
+                            <a class="page-link"
+                               href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page=1">
+                                Primera
+                            </a>
+                        </li>
+
+                        <li class="page-item">
+                            <a class="page-link"
+                               href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ pagina.previous_page_number }}">
+                                Anterior
+                            </a>
+                        </li>
+
+                    {% endif %}
+
+                    <li class="page-item active">
+
+                        <span class="page-link">
+                            {{ pagina.number }} de {{ pagina.paginator.num_pages }}
+                        </span>
+
+                    </li>
+
+                    {% if pagina.has_next %}
+
+                        <li class="page-item">
+                            <a class="page-link"
+                               href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ pagina.next_page_number }}">
+                                Siguiente
+                            </a>
+                        </li>
+
+                        <li class="page-item">
+                            <a class="page-link"
+                               href="?{% if parametros %}{{ parametros }}&amp;{% endif %}page={{ pagina.paginator.num_pages }}">
+                                Última
+                            </a>
+                        </li>
+
+                    {% endif %}
+
+                </ul>
+
+            </nav>
+
+        {% endif %}
+
+    {% else %}
+
+        <div class="alert alert-info">
+            No se encontraron ventas con los criterios de consulta.
+        </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

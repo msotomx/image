@@ -139,10 +139,11 @@ def consultar_usuarios(
     q="",
     perfil="",
     activo="",
+    ciudad="",
 ):
     """
     Consulta usuarios aplicando filtros de
-    búsqueda, perfil y estado de la cuenta.
+    búsqueda, ciudad, perfil y estado de la cuenta.
     """
 
     usuarios = obtener_usuarios(
@@ -167,6 +168,25 @@ def consultar_usuarios(
             )
         )
 
+    # Filtro por ciudad.
+    if ciudad:
+
+        try:
+            ciudad_id = int(ciudad)
+
+        except (ValueError, TypeError):
+            return usuarios.none()
+
+        if ciudad_id <= 0:
+            return usuarios.none()
+
+        usuarios = usuarios.filter(
+            Q(sector__ciudad_id=ciudad_id)
+            | Q(
+                unidad_venta__sector__ciudad_id=ciudad_id
+            )
+        )
+
     if perfil in dict(PERFILES_USUARIO):
 
         usuarios = usuarios.filter(
@@ -186,4 +206,3 @@ def consultar_usuarios(
         )
 
     return usuarios
-

@@ -3,6 +3,7 @@ from django.db.models import Q
 from django.db import transaction
 
 from web.models import (
+    Imagen,
     IntentoEntrega,
     IntentoEntregaImagen,
     PaqueteImagen,
@@ -93,6 +94,32 @@ def reclamar_imagen_whatsapp(entrega_imagen_id: int) -> bool:
 
     return actualizados == 1
 
+def _marcar_fotografia_enviada(
+    entrega_imagen_id: int,
+    fecha_envio,
+) -> None:
+    """
+    Registra el primer envío confirmado de una fotografía.
+
+    Conserva la fecha original en envíos posteriores.
+    No modifica créditos ni estados comerciales.
+    """
+
+    imagen_id = (
+        IntentoEntregaImagen.objects
+        .values_list("imagen_id", flat=True)
+        .get(pk=entrega_imagen_id)
+    )
+
+    Imagen.objects.filter(
+        pk=imagen_id,
+        estado_proceso=Imagen.EstadoProceso.PROCESADA,
+    ).update(
+        estado_proceso=Imagen.EstadoProceso.ENVIADA,
+        fecha_envio=fecha_envio,
+    )
+
+@transaction.atomic
 def confirmar_aceptacion_imagen_whatsapp(
     entrega_imagen_id: int,
     meta_message_id: str,
@@ -104,15 +131,19 @@ def confirmar_aceptacion_imagen_whatsapp(
         ENVIANDO -> ACEPTADA
         INCIERTA -> ACEPTADA (confirmación tardía)
 
+    Registra la fotografía como ENVIADA.
     No confirma entrega al destinatario.
     No realiza nuevos envíos ni modifica créditos.
-    """    
+    """
+
     meta_message_id = (meta_message_id or "").strip()
 
     if not meta_message_id:
         raise ValueError(
             "El identificador de mensaje de Meta es obligatorio."
         )
+
+    fecha_aceptacion = timezone.now()
 
     actualizados = (
         IntentoEntregaImagen.objects
@@ -133,23 +164,31 @@ def confirmar_aceptacion_imagen_whatsapp(
         .update(
             estado=IntentoEntregaImagen.Estado.ACEPTADA,
             meta_message_id=meta_message_id,
-            fecha_aceptacion=timezone.now(),
+            fecha_aceptacion=fecha_aceptacion,
             mensaje_error="",
         )
     )
 
-    return actualizados == 1
+    if actualizados != 1:
+        return False
 
+    _marcar_fotografia_enviada(
+        entrega_imagen_id=entrega_imagen_id,
+        fecha_envio=fecha_aceptacion,
+    )
+
+    return True
+
+@transaction.atomic
 def registrar_imagen_enviada_whatsapp(
     meta_message_id: str,
 ) -> bool:
     """
     Registra la notificación 'sent' de Meta.
 
-    Solo permite ACEPTADA -> ENVIADA.
-
-    True: estado actualizado.
-    False: mensaje inexistente o transición no aplicable.
+    Permite:
+        ACEPTADA -> ENVIADA
+        INCIERTA -> ENVIADA
 
     No modifica créditos ni envía mensajes.
     """
@@ -160,6 +199,8 @@ def registrar_imagen_enviada_whatsapp(
         raise ValueError(
             "El identificador de mensaje de Meta es obligatorio."
         )
+
+    fecha_confirmacion = timezone.now()
 
     actualizados = IntentoEntregaImagen.objects.filter(
         meta_message_id=meta_message_id,
@@ -173,8 +214,23 @@ def registrar_imagen_enviada_whatsapp(
         mensaje_error="",
     )
 
-    return actualizados == 1
+    if actualizados != 1:
+        return False
 
+    entrega_imagen_id = (
+        IntentoEntregaImagen.objects
+        .values_list("pk", flat=True)
+        .get(meta_message_id=meta_message_id)
+    )
+
+    _marcar_fotografia_enviada(
+        entrega_imagen_id=entrega_imagen_id,
+        fecha_envio=fecha_confirmacion,
+    )
+
+    return True
+
+@transaction.atomic
 def registrar_imagen_entregada_whatsapp(
     meta_message_id: str,
 ) -> bool:
@@ -184,6 +240,7 @@ def registrar_imagen_entregada_whatsapp(
     Permite:
         ACEPTADA -> ENTREGADA
         ENVIADA -> ENTREGADA
+        INCIERTA -> ENTREGADA
 
     No retrocede estados ni modifica créditos.
     """
@@ -194,6 +251,8 @@ def registrar_imagen_entregada_whatsapp(
         raise ValueError(
             "El identificador de mensaje de Meta es obligatorio."
         )
+
+    fecha_confirmacion = timezone.now()
 
     actualizados = IntentoEntregaImagen.objects.filter(
         meta_message_id=meta_message_id,
@@ -205,12 +264,27 @@ def registrar_imagen_entregada_whatsapp(
         intento__canal=IntentoEntrega.Canal.WHATSAPP,
     ).update(
         estado=IntentoEntregaImagen.Estado.ENTREGADA,
-        fecha_entrega=timezone.now(),
+        fecha_entrega=fecha_confirmacion,
         mensaje_error="",
     )
 
-    return actualizados == 1
+    if actualizados != 1:
+        return False
 
+    entrega_imagen_id = (
+        IntentoEntregaImagen.objects
+        .values_list("pk", flat=True)
+        .get(meta_message_id=meta_message_id)
+    )
+
+    _marcar_fotografia_enviada(
+        entrega_imagen_id=entrega_imagen_id,
+        fecha_envio=fecha_confirmacion,
+    )
+
+    return True
+
+@transaction.atomic
 def registrar_imagen_leida_whatsapp(
     meta_message_id: str,
 ) -> bool:
@@ -221,6 +295,7 @@ def registrar_imagen_leida_whatsapp(
         ACEPTADA -> LEIDA
         ENVIADA -> LEIDA
         ENTREGADA -> LEIDA
+        INCIERTA -> LEIDA
 
     No retrocede estados ni modifica créditos.
     """
@@ -232,6 +307,8 @@ def registrar_imagen_leida_whatsapp(
             "El identificador de mensaje de Meta es obligatorio."
         )
 
+    fecha_confirmacion = timezone.now()
+
     actualizados = IntentoEntregaImagen.objects.filter(
         meta_message_id=meta_message_id,
         estado__in=[
@@ -239,15 +316,29 @@ def registrar_imagen_leida_whatsapp(
             IntentoEntregaImagen.Estado.ENVIADA,
             IntentoEntregaImagen.Estado.ENTREGADA,
             IntentoEntregaImagen.Estado.INCIERTA,
-        ],        
+        ],
         intento__canal=IntentoEntrega.Canal.WHATSAPP,
     ).update(
         estado=IntentoEntregaImagen.Estado.LEIDA,
-        fecha_lectura=timezone.now(),
+        fecha_lectura=fecha_confirmacion,
         mensaje_error="",
     )
 
-    return actualizados == 1
+    if actualizados != 1:
+        return False
+
+    entrega_imagen_id = (
+        IntentoEntregaImagen.objects
+        .values_list("pk", flat=True)
+        .get(meta_message_id=meta_message_id)
+    )
+
+    _marcar_fotografia_enviada(
+        entrega_imagen_id=entrega_imagen_id,
+        fecha_envio=fecha_confirmacion,
+    )
+
+    return True
 
 def registrar_imagen_fallida_whatsapp(
     meta_message_id: str,
